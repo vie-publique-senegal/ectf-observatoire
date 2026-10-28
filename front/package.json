@@ -1,0 +1,14 @@
+{
+  "name": "onddl-observatoire-front",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "preview": "nuxt preview"
+  },
+  "dependencies": {
+    "nuxt": "3.14.1592",
+    "xlsx": "0.18.5"
+  }
+}

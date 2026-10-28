@@ -1,0 +1,146 @@
+# Instance Observatoire (ONDDL) – déploiement
+
+Pile Docker Compose de l'instance Observatoire, conforme au plan de mise en place :
+l'atelier valide les données, vie-publique les conserve et les sert, l'Observatoire
+lit d'abord des instantanés statiques, puis l'API vie-publique, puis l'atelier en secours.
+
+| Service | Rôle | Exposé | Image |
+| --- | --- | --- | --- |
+| `front` | Site public Nuxt (rendu serveur, cache 1 h) | `https://<domaine>` → port 3000 | build `./front` |
+| `directus` | Atelier : import, validation, envois, contenus, comptes | `https://admin.<domaine>` → port 8055 | `directus/directus` |
+| `fichiers` | Origine du CDN : instantanés JSON + géographie | `https://data.<domaine>` → port 80 | `caddy:2-alpine` |
+| `donnees` | Import, contrôles, génération des instantanés | non (interne) | build `./services/donnees` |
+| `postgres` | Base de l'atelier (sans PostGIS) | non | `postgres:16-alpine` |
+| `redis` | Cache et limiteur de débit Directus | non | `redis:7-alpine` |
+| `backup` | Sauvegardes PostgreSQL quotidiennes | non | `prodrigestivill/postgres-backup-local:16` |
+
+```
+onddl-observatoire-infra/
+├── docker-compose.yml           pile commune (pré-production, production)
+├── docker-compose.orbstack.yml  surcharge locale OrbStack
+├── .env.example                 variables pré-production / production
+├── .env.local.example           variables locales prêtes à l'emploi
+├── Makefile                     raccourcis locaux (make up, make seed…)
+├── local/                       init de la base vp_local, script de démo
+├── fichiers/Caddyfile            en-têtes de cache (stale-if-error 7 jours) et CORS
+├── geo/                          fichiers du pipeline onddl-geo (geo/2026.1/…)
+├── directus/extensions/          extensions Directus éventuelles
+├── directus/snapshots/           schéma de l'atelier versionné (schema snapshot / apply)
+├── services/donnees/             service Python (FastAPI)
+└── front/                        squelette Nuxt (application complète en phase 3)
+```
+
+## 0. Démarrage local avec OrbStack
+
+Environnement de travail sur le Mac, avant la pré-production. Il ajoute à la pile un **faux vie-publique** (Directus avec les collections `collectivites` et `obs_*`) pour travailler sans dépendre de la vraie instance, et des domaines HTTPS locaux gérés par OrbStack.
+
+Fichiers concernés : `docker-compose.orbstack.yml` (surcharge), `.env.local.example`, `local/`, `Makefile`.
+
+**Prérequis** : OrbStack lancé ; dans OrbStack → Settings → Network, « Allow access to container domains & IPs » activé (actif par défaut). Accepter l'installation du certificat OrbStack à la première ouverture d'un domaine `https://…orb.local`.
+
+```bash
+cd onddl-observatoire-infra
+make up        # crée .env.local, construit les images, démarre tout (3 à 5 min la première fois)
+make ps        # attendre que tous les services soient « healthy »
+make seed      # schéma + données de démo dans le faux vie-publique, puis instantanés
+```
+
+| Adresse | Contenu | Connexion |
+| --- | --- | --- |
+| https://observatoire.orb.local | Site (squelette) ; `/api/etat` montre la source des données | — |
+| https://admin.observatoire.orb.local | Atelier Directus | admin@example.com / admin-local |
+| https://data.observatoire.orb.local/instantanes/manifest.json | Instantanés générés | — |
+| https://vp.observatoire.orb.local | Faux vie-publique | admin@example.com / admin-local |
+| `postgres.onddl-observatoire.orb.local:5432` | PostgreSQL (bases `observatoire` et `vp_local`) | observatoire / observatoire-local |
+
+Jetons locaux, déjà valides au premier démarrage (`ADMIN_TOKEN`) : `atelier-local-token` pour l'atelier, `vp-local-token` pour le faux vie-publique. Les données de démo portent la source « Démo locale – valeurs fictives ».
+
+Autres commandes : `make logs s=front`, `make instantanes`, `make bascule` / `make reprise` (test de panne de vie-publique), `make down`, `make reset` (supprime aussi les volumes).
+
+**Pointer vers la recette vie-publique réelle** : dans `.env.local`, vider `COMPOSE_PROFILES`, renseigner `VP_API_URL`, `VP_READ_TOKEN` et `VP_WRITE_TOKEN` fournis par l'équipe vie-publique, puis `make up`.
+
+**Passer en pré-production** : même `docker-compose.yml`, sans la surcharge OrbStack, avec les variables de `.env.example` (section 2).
+
+## 1. Prérequis
+
+- Un serveur rattaché à Coolify, **distinct de celui de vie-publique** (recommandé : une panne du serveur vie-publique n'arrête alors pas l'Observatoire). 4 vCPU, 8 Go de RAM, 80 Go de disque suffisent pour démarrer.
+- Trois sous-domaines pointant vers ce serveur : le site, `admin.` et `data.`.
+- Côté vie-publique (à demander à son équipe, cf. contrat d'API) :
+  - l'URL de l'API Directus ;
+  - un jeton **lecture** (obs_* + référentiels) → `VP_READ_TOKEN` ;
+  - un jeton **compte de service** (écriture obs_*, hors obs_agg_*) → `VP_WRITE_TOKEN` ;
+  - un webhook (Flow) qui appelle l'atelier après chaque recalcul, avec l'en-tête `x-obs-secret: <VP_WEBHOOK_SECRET>`.
+
+## 2. Déploiement dans Coolify
+
+> **Guide détaillé : [DEPLOIEMENT-COOLIFY.md](DEPLOIEMENT-COOLIFY.md)** — utilise `docker-compose.coolify.yml` et les variables pré-générées de `.env.coolify`.
+
+1. Pousser ce dossier dans un dépôt Git (GitHub/GitLab).
+2. Coolify → Projet → **New Resource** → *Public/Private Repository* → build pack **Docker Compose**, fichier `docker-compose.yml`.
+3. Onglet **Environment Variables** : coller `.env.example`, puis remplir chaque valeur vide. Secrets : `openssl rand -hex 32`. Laisser `DIRECTUS_SERVICE_TOKEN` et `FRONT_ATELIER_TOKEN` à une valeur provisoire (étape 3).
+4. Pour chaque service exposé, renseigner le domaine avec le port :
+   `front` → `https://observatoire.example.sn:3000`, `directus` → `https://admin.observatoire.example.sn:8055`, `fichiers` → `https://data.observatoire.example.sn:80`.
+   Ne rien attribuer à `donnees`, `postgres`, `redis`, `backup`.
+5. **Deploy**. Attendre que tous les services soient *healthy*.
+
+En local, sans Coolify : `cp .env.example .env`, remplir, puis `docker compose up -d --build`
+(ajouter temporairement `ports: ["8055:8055"]` et `ports: ["3000:3000"]` pour y accéder).
+
+## 3. Configuration de l'atelier après le premier démarrage
+
+1. Se connecter sur `https://admin.<domaine>` avec `DIRECTUS_ADMIN_EMAIL` ; activer la double authentification.
+2. Appliquer le schéma de l'atelier quand il est disponible (phase 1) :
+   ```
+   docker compose exec directus npx directus schema apply --yes /directus/snapshots/atelier.yaml
+   ```
+3. Créer les rôles **Administrateur**, **Analyste**, **Validateur** (droits : voir le plan, section Modèle de données).
+4. Créer deux utilisateurs techniques et leur jeton statique, puis les reporter dans Coolify et redéployer :
+   - `service-donnees` (lecture/écriture `atelier_*`) → `DIRECTUS_SERVICE_TOKEN`
+   - `front` (lecture des contenus publiés et des `atelier_lignes_*` au statut `valide`) → `FRONT_ATELIER_TOKEN`
+5. Créer les Flows (les variables `{{$env.…}}` sont autorisées par `FLOWS_ENV_ALLOW_LIST`) :
+
+| Flow | Déclencheur | Opérations |
+| --- | --- | --- |
+| Import | Création dans `atelier_imports` | Requête `POST {{$env.DONNEES_URL}}/imports`, en-tête `Authorization: Bearer {{$env.DONNEES_TOKEN}}`, corps `{"import_id": "{{$trigger.key}}"}` |
+| Envoi vers vie-publique | Passage d'une ligne au statut `valide` (ou action manuelle par lot) | Requête `PATCH/POST {{$env.VP_API_URL}}/items/obs_…` avec `Bearer {{$env.VP_WRITE_TOKEN}}`, clé `ref_observatoire` ; journal dans `atelier_envois` ; nouvel essai si échec |
+| Retour vie-publique | Webhook (POST), URL fournie à l'équipe vie-publique | Condition `{{$trigger.headers["x-obs-secret"]}}` = `{{$env.VP_WEBHOOK_SECRET}}` → requête `POST {{$env.DONNEES_URL}}/instantanes/regenerer` (corps : `{"collectivites": [...]}`) → requête `POST {{$env.FRONT_REVALIDATE_URL}}` avec l'en-tête `x-revalidate-secret: {{$env.FRONT_REVALIDATE_SECRET}}` |
+| Synchronisation des référentiels | Planifié (chaque nuit) + webhook vie-publique | Lecture des référentiels vie-publique → mise à jour des `miroir_*` |
+
+6. Lancer une première génération complète des instantanés :
+   ```
+   docker compose exec donnees python -c "from app.main import generer_instantanes; generer_instantanes(None)"
+   ```
+   Vérifier `https://data.<domaine>/instantanes/manifest.json`.
+
+## 4. CDN
+
+Placer le CDN devant `data.<domaine>` uniquement (origine : service `fichiers`). Les en-têtes sont déjà posés par Caddy :
+- `manifest.json` : 60 s ;
+- instantanés : 5 min, `stale-while-revalidate` 1 h, **`stale-if-error` 7 jours** (le CDN continue de servir si l'origine tombe) ;
+- géographie versionnée : 1 an, `immutable`.
+
+## 5. Vérifications après déploiement
+
+- [ ] `https://<domaine>/api/health` → `{"statut":"ok"}`
+- [ ] `https://admin.<domaine>/server/health` → `ok`
+- [ ] `https://data.<domaine>/health` → `ok`
+- [ ] `https://<domaine>/api/etat` → `origine: instantane` après la première génération
+- [ ] `docker compose exec backup ls /backups/daily` → un fichier après la première nuit
+- [ ] **Test de bascule** (recette) : mettre `VP_API_URL` sur une adresse injoignable, redéployer `front` : les pages restent servies et les requêtes en direct passent par l'atelier.
+
+## 6. Exploitation
+
+- **Sauvegardes hors serveur** : le volume `backups` reste sur le serveur. Ajouter une copie quotidienne vers un stockage externe (S3 compatible, rclone) ou activer les sauvegardes S3 de Coolify.
+- **Mise à jour de Directus** : changer `DIRECTUS_VERSION` (en restant alignée sur vie-publique), tester en recette, sauvegarder, redéployer.
+- **Recette** : une seconde ressource Coolify avec `ENVIRONNEMENT=recette` et des jetons de la **recette vie-publique** uniquement.
+- **Retour arrière** : Coolify → Deployments → redéployer la version précédente ; base : restauration du dernier fichier de `/backups`.
+
+## 7. Reste à faire (selon le planning)
+
+| Élément | Phase |
+| --- | --- |
+| Schéma `atelier_*` et `miroir_*` (snapshot Directus) | 1 |
+| Traitement d'import dans `services/donnees` (reprise de `extract.py` / `transform.py` du POC) | 1 |
+| Noms réels des collections vie-publique (`VP_COLLECTION_*`) | 0 (audit) |
+| Fichiers `geo/` produits par onddl-geo | 2b |
+| Application Nuxt complète dans `front/` | 3 |

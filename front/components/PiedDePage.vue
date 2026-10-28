@@ -1,0 +1,21 @@
+<script setup lang="ts">
+// Pied de page, boîte de dialogue et message bref du POC (#dlg, #toast), utilisés par les vues.
+const { pret, app } = usePoc()
+const version = computed(() => {
+  if (!pret.value) return ''
+  const m = app().D.meta
+  return `Version des données ${m.version} · générée le ${new Date(m.genere).toLocaleDateString('fr-FR')}`
+})
+const fermer = () => (document.getElementById('dlg') as HTMLDialogElement)?.close()
+</script>
+
+<template>
+  <footer>
+    <div class="wrap">
+      <span><b>ADL / ONDDL</b> · Ministère des Collectivités territoriales, de l'Aménagement et du Développement des territoires</span>
+      <span id="foot-v">{{ version }}</span>
+    </div>
+  </footer>
+  <dialog id="dlg"><div class="dlg-h"><h2 id="dlg-t" style="font-size:19px" /><button id="dlg-x" class="btn sm" type="button" @click="fermer">Fermer</button></div><div id="dlg-b" class="dlg-b" /></dialog>
+  <div id="toast" class="toast" hidden />
+</template>

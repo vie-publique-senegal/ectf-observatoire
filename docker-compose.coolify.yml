@@ -1,0 +1,237 @@
+# =============================================================================
+# Instance Observatoire (ONDDL) – variante Coolify
+# Coolify → New Resource → dépôt Git → build pack « Docker Compose »
+#   Docker Compose Location : /docker-compose.coolify.yml
+#
+# Différences avec docker-compose.yml (OrbStack / docker compose classique) :
+#   - pas de réseaux personnalisés : Coolify place toute la pile sur le réseau
+#     de la ressource, auquel son proxy (Traefik) est rattaché. Avec plusieurs
+#     réseaux, Traefik peut viser la mauvaise IP (erreurs 502/504).
+#     Aucun port n'est publié : postgres, redis et donnees restent injoignables
+#     depuis l'extérieur.
+#   - ancres YAML (x-restart, x-logging) développées : l'analyseur de Coolify
+#     réécrit le fichier, autant ne rien lui laisser interpréter.
+#   - ADMIN_TOKEN posé au premier démarrage de Directus : permet de lancer
+#     « make schema » depuis le Mac sur l'atelier de production (voir
+#     DEPLOIEMENT-COOLIFY.md), sans créer de jeton à la main.
+#
+# Domaines (onglet de chaque service dans Coolify) :
+#   front    -> https://<domaine>:3000
+#   directus -> https://admin.<domaine>:8055
+#   fichiers -> https://data.<domaine>:80
+#   rien pour postgres, redis, donnees, backup
+# =============================================================================
+
+services:
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-observatoire}
+      POSTGRES_USER: ${DB_USER:-observatoire}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  directus:
+    image: directus/directus:${DIRECTUS_VERSION:-11.5.1}
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+    expose:
+      - "8055"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - directus-uploads:/directus/uploads
+      - ./directus/extensions:/directus/extensions
+      - ./directus/snapshots:/directus/snapshots:ro
+    environment:
+      PUBLIC_URL: ${DIRECTUS_PUBLIC_URL:?}
+      KEY: ${DIRECTUS_KEY:?}
+      SECRET: ${DIRECTUS_SECRET:?}
+
+      # Premier administrateur et son jeton statique (pris en compte au premier démarrage seulement)
+      ADMIN_EMAIL: ${DIRECTUS_ADMIN_EMAIL:?}
+      ADMIN_PASSWORD: ${DIRECTUS_ADMIN_PASSWORD:?}
+      ADMIN_TOKEN: ${DIRECTUS_ADMIN_TOKEN:-}
+
+      DB_CLIENT: pg
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_DATABASE: ${DB_DATABASE:-observatoire}
+      DB_USER: ${DB_USER:-observatoire}
+      DB_PASSWORD: ${DB_PASSWORD}
+
+      CACHE_ENABLED: "true"
+      CACHE_STORE: redis
+      CACHE_AUTO_PURGE: "true"
+      CACHE_TTL: 5m
+      REDIS: redis://redis:6379
+      RATE_LIMITER_ENABLED: "true"
+      RATE_LIMITER_STORE: redis
+      RATE_LIMITER_POINTS: "100"
+      RATE_LIMITER_DURATION: "1"
+
+      CORS_ENABLED: "true"
+      CORS_ORIGIN: ${FRONT_PUBLIC_URL:?}
+
+      STORAGE_LOCATIONS: local
+      STORAGE_LOCAL_ROOT: ./uploads
+      FILES_MAX_UPLOAD_SIZE: 50mb
+
+      FLOWS_ENV_ALLOW_LIST: VP_API_URL,VP_WRITE_TOKEN,DONNEES_URL,DONNEES_TOKEN,VP_WEBHOOK_SECRET,FRONT_REVALIDATE_URL,FRONT_REVALIDATE_SECRET
+      VP_API_URL: ${VP_API_URL:?}
+      VP_WRITE_TOKEN: ${VP_WRITE_TOKEN:?}
+      DONNEES_URL: http://donnees:8000
+      DONNEES_TOKEN: ${DONNEES_TOKEN:?}
+      VP_WEBHOOK_SECRET: ${VP_WEBHOOK_SECRET:?}
+      FRONT_REVALIDATE_URL: http://front:3000/api/revalidate
+      FRONT_REVALIDATE_SECRET: ${FRONT_REVALIDATE_SECRET:?}
+
+      EMAIL_FROM: ${EMAIL_FROM:-no-reply@observatoire.local}
+      EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-sendmail}
+      EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-}
+      EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-587}
+      EMAIL_SMTP_USER: ${EMAIL_SMTP_USER:-}
+      EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:-}
+
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TELEMETRY: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8055/server/ping || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  donnees:
+    build:
+      context: ./services/donnees
+    image: onddl/observatoire-donnees:${APP_VERSION:-latest}
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+    expose:
+      - "8000"
+    depends_on:
+      directus:
+        condition: service_healthy
+    volumes:
+      - instantanes:/data/instantanes
+    environment:
+      DONNEES_TOKEN: ${DONNEES_TOKEN}
+      DIRECTUS_URL: http://directus:8055
+      DIRECTUS_TOKEN: ${DIRECTUS_SERVICE_TOKEN:?}
+      VP_API_URL: ${VP_API_URL}
+      VP_READ_TOKEN: ${VP_READ_TOKEN:?}
+      VP_WRITE_TOKEN: ${VP_WRITE_TOKEN}
+      INSTANTANES_DIR: /data/instantanes
+      VP_PUBLIC_URL: ${VP_PUBLIC_URL:-}
+      VP_LIEN_DOCUMENT: ${VP_LIEN_DOCUMENT:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      ENVIRONNEMENT: ${ENVIRONNEMENT:-production}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  front:
+    build:
+      context: ./front
+    image: onddl/observatoire-front:${APP_VERSION:-latest}
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+    expose:
+      - "3000"
+    depends_on:
+      directus:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      NUXT_PUBLIC_SITE_URL: ${FRONT_PUBLIC_URL}
+      NUXT_PUBLIC_DATA_URL: ${DATA_PUBLIC_URL:?}
+      NUXT_DATA_INTERNAL_URL: http://fichiers
+      NUXT_VP_API_URL: ${VP_API_URL}
+      NUXT_VP_READ_TOKEN: ${VP_READ_TOKEN}
+      NUXT_ATELIER_URL: http://directus:8055
+      NUXT_ATELIER_TOKEN: ${FRONT_ATELIER_TOKEN:?}
+      NUXT_REVALIDATE_SECRET: ${FRONT_REVALIDATE_SECRET}
+      NUXT_VP_TIMEOUT_MS: ${VP_TIMEOUT_MS:-3000}
+      NUXT_PUBLIC_SENTRY_DSN: ${SENTRY_DSN:-}
+      NUXT_PUBLIC_ATELIER_ADMIN_URL: ${DIRECTUS_PUBLIC_URL}
+      NUXT_PUBLIC_ENVIRONNEMENT: ${ENVIRONNEMENT:-production}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  fichiers:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+    expose:
+      - "80"
+    environment:
+      CORS_ORIGINS: ${STATIC_CORS_ORIGINS:-*}
+    volumes:
+      - ./fichiers/Caddyfile:/etc/caddy/Caddyfile:ro
+      - instantanes:/srv/instantanes:ro
+      - ./geo:/srv/geo:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  backup:
+    image: prodrigestivill/postgres-backup-local:16
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${DB_DATABASE:-observatoire}
+      POSTGRES_USER: ${DB_USER:-observatoire}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_EXTRA_OPTS: "-Z6 --no-owner"
+      SCHEDULE: "${BACKUP_SCHEDULE:-@daily}"
+      BACKUP_KEEP_DAYS: "7"
+      BACKUP_KEEP_WEEKS: "4"
+      BACKUP_KEEP_MONTHS: "6"
+      HEALTHCHECK_PORT: "8080"
+    volumes:
+      - backups:/backups
+
+volumes:
+  postgres-data:
+  redis-data:
+  directus-uploads:
+  instantanes:
+  backups:

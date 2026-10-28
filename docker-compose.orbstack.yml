@@ -1,0 +1,107 @@
+# =============================================================================
+# Surcharge locale OrbStack (macOS) – à combiner avec docker-compose.yml :
+#   docker compose -f docker-compose.yml -f docker-compose.orbstack.yml --env-file .env.local up -d --build
+# ou simplement : make up
+#
+# Ce que la surcharge ajoute :
+#   - domaines HTTPS locaux servis par OrbStack (certificats gérés automatiquement) :
+#       https://observatoire.orb.local          site
+#       https://admin.observatoire.orb.local    atelier Directus
+#       https://data.observatoire.orb.local     instantanés + géo
+#       https://vp.observatoire.orb.local       faux vie-publique (profil vp-local)
+#   - un Directus « vie-publique local » pour travailler sans la vraie instance ;
+#   - des jetons statiques fixés au démarrage (ADMIN_TOKEN) : rien à créer à la main ;
+#   - l'accès à PostgreSQL depuis le Mac (TablePlus, DBeaver…) ;
+#   - la sauvegarde planifiée désactivée (profil prod uniquement).
+# =============================================================================
+
+services:
+
+  postgres:
+    volumes:
+      # Crée la base vp_local au premier démarrage (volume vide uniquement)
+      - ./local/init-db.sh:/docker-entrypoint-initdb.d/10-vp-local.sh:ro
+    # « public » pour joindre la base depuis le Mac : postgres.onddl-observatoire.orb.local:5432
+    networks: [interne, public]
+
+  directus:
+    labels:
+      dev.orbstack.domains: admin.observatoire.orb.local
+      dev.orbstack.http-port: "8055"
+    environment:
+      # Jeton statique de l'administrateur, posé au premier démarrage.
+      # En local il sert aussi de DIRECTUS_SERVICE_TOKEN et FRONT_ATELIER_TOKEN.
+      ADMIN_TOKEN: ${DIRECTUS_LOCAL_ADMIN_TOKEN:?DIRECTUS_LOCAL_ADMIN_TOKEN manquant}
+      CACHE_ENABLED: "false"
+      RATE_LIMITER_ENABLED: "false"
+      CORS_ORIGIN: "true"
+      EMAIL_TRANSPORT: sendmail
+      LOG_LEVEL: debug
+
+  donnees:
+    volumes:
+      - ./local/scripts:/scripts:ro
+    environment:
+      LOG_LEVEL: debug
+      # Liens des documents : fichiers du faux vie-publique local
+      VP_PUBLIC_URL: https://vp.observatoire.orb.local
+      # Pour que make seed puisse (re)poser les jetons statiques si besoin
+      LOCAL_ADMIN_EMAIL: ${DIRECTUS_ADMIN_EMAIL}
+      LOCAL_ADMIN_PASSWORD: ${DIRECTUS_ADMIN_PASSWORD}
+
+  front:
+    labels:
+      dev.orbstack.domains: observatoire.orb.local
+      dev.orbstack.http-port: "3000"
+    environment:
+      NUXT_PUBLIC_ATELIER_ADMIN_URL: https://admin.observatoire.orb.local
+
+  fichiers:
+    labels:
+      dev.orbstack.domains: data.observatoire.orb.local
+      dev.orbstack.http-port: "80"
+
+  backup:
+    profiles: ["prod"]
+
+  # ---------------------------------------------------------------------------
+  # Faux vie-publique : un Directus avec les collections attendues
+  # (collectivites, obs_*) et des données de démonstration (make seed).
+  # Désactiver ce profil pour pointer vers la recette vie-publique réelle.
+  # ---------------------------------------------------------------------------
+  vp:
+    image: directus/directus:${DIRECTUS_VERSION:-11.5.1}
+    profiles: ["vp-local"]
+    restart: unless-stopped
+    labels:
+      dev.orbstack.domains: vp.observatoire.orb.local
+      dev.orbstack.http-port: "8055"
+    expose:
+      - "8055"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PUBLIC_URL: https://vp.observatoire.orb.local
+      KEY: vp-local-key
+      SECRET: vp-local-secret
+      ADMIN_EMAIL: ${DIRECTUS_ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${DIRECTUS_ADMIN_PASSWORD}
+      ADMIN_TOKEN: ${VP_LOCAL_TOKEN:?VP_LOCAL_TOKEN manquant}
+      DB_CLIENT: pg
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_DATABASE: vp_local
+      DB_USER: ${DB_USER:-observatoire}
+      DB_PASSWORD: ${DB_PASSWORD}
+      CACHE_ENABLED: "false"
+      CORS_ENABLED: "true"
+      CORS_ORIGIN: "true"
+      TELEMETRY: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8055/server/ping || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    networks: [interne, public]

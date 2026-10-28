@@ -1,0 +1,601 @@
+
+// Vues publiques du POC V1 (poc-ectf, js1.js), reprises à l'identique : mêmes gabarits HTML,
+// mêmes classes, mêmes textes. Seules changent la source des données (D, construit par
+// /api/public/poc à partir des données publiées) et la navigation (routes Nuxt).
+// H : { aller(vue), rendre(), envoyer(chemin, corps) } fourni par le composable usePoc().
+export function creerPoc(D, H){
+const $=s=>document.querySelector(s);
+let app=null;
+const YEARS=D.meta.annees;
+const YEARS_GOV=D.meta.anneesGouv&&D.meta.anneesGouv.length?D.meta.anneesGouv:YEARS;
+const T=D.T, TI={}; T.forEach(t=>TI[t.id]=t);
+const O=D.O;
+
+/* ------------------------------------------------------------- format */
+const nb=v=>v==null?'':Math.round(v).toLocaleString('fr-FR');
+const fcfa=v=>v==null?'':nb(v)+' FCFA';
+const pct=v=>v==null?'':v.toLocaleString('fr-FR',{maximumFractionDigits:1})+' %';
+const mf=v=>{ if(v==null) return ''; const a=Math.abs(v); if(a>=1e9) return (v/1e9).toLocaleString('fr-FR',{maximumFractionDigits:2})+' Md'; if(a>=1e6) return (v/1e6).toLocaleString('fr-FR',{maximumFractionDigits:1})+' M'; return nb(v); };
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const norm=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const TYPE={commune:'Commune',ville:'Ville',cd:'Conseil départemental'};
+
+/* ------------------------------------------------------------- icônes (trait 1,8 px) */
+const I={
+ search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/>',
+ check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+ alert:'<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.5"/>',
+ minus:'<circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/>',
+ info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.5"/>',
+ dl:'<path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/>',
+ compare:'<path d="M5 20V10M12 20V4M19 20v-7"/>',
+ flag:'<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+ map:'<path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',
+ doc:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+ user:'<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c1-4 4-6.2 7.5-6.2s6.5 2.2 7.5 6.2"/>',
+ up:'<path d="M12 19V5M6 11l6-6 6 6"/>',
+ copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3"/>',
+ lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+ arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',
+};
+const ic=(n,c='ic')=>`<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
+
+/* ------------------------------------------------------------- statuts */
+const ST={validee:['Validée','check'],controlee:['Contrôlée','check'],a_verifier:['À vérifier','alert'],absente:['Donnée absente','minus'],non_calculable:['Non calculable','minus'],non_collectee:['Non collectée','minus'],corrigee:['Corrigée','info']};
+const badge=(s,label)=>`<span class="badge b-${s}">${ic(ST[s][1])}${label||ST[s][0]}</span>`;
+
+/* ------------------------------------------------------------- indicateurs */
+const IND={
+ 'IND-01':{n:'Population de référence',u:'hab.',f:nb,def:'Effectif de population, année et méthode (ANSD). 2023 : projection, 2013 : RGPHAE.'},
+ 'IND-02':{n:'Recettes réalisées',u:'FCFA',f:fcfa,def:'Somme des recettes recouvrées de fonctionnement et d’investissement, hors reports à nouveau (chap. 12).',map:1},
+ 'IND-03':{n:'Ressources propres',u:'FCFA',f:fcfa,def:'Recettes réalisées des chapitres 70 à 74 (exploitation, domaine, impôts locaux, taxes, produits divers).',map:1},
+ 'IND-04':{n:'Transferts reçus',u:'FCFA',f:fcfa,def:'Dotations effectivement reçues : chap. 75 (fonctionnement, FDD) et chap. 10 (investissement, FECT et fonds de concours).',map:1},
+ 'IND-05':{n:'Part des transferts',u:'%',f:pct,def:'Transferts reçus / recettes réalisées × 100. Recalculé à partir des montants.',map:1,ratio:1},
+ 'IND-06':{n:'Réalisation des recettes',u:'%',f:pct,def:'Recettes réalisées / prévisions de recettes × 100, même exercice, hors reports.',map:1,ratio:1},
+ 'IND-07':{n:'Exécution des dépenses',u:'%',f:pct,def:'Dépenses exécutées / crédits prévus × 100. Le stade (engagement, liquidation, mandatement) n’est pas précisé dans les fichiers sources.',map:1,ratio:1},
+ 'IND-08':{n:'Investissement par habitant',u:'FCFA/hab.',f:v=>v==null?'':nb(v)+' FCFA',def:'Dépenses d’investissement exécutées / population 2023 (ANSD).',map:1,ratio:1},
+ 'IND-09':{n:'Publication du budget',u:'oui/non',def:'Budget publié (oui, non vérifié, indisponible) avec preuve et date. Collecte à organiser auprès des 20 communes pilotes.',nc:1},
+ 'IND-10':{n:'Publication des comptes',u:'oui/non',def:'Nature de la pièce publiée (compte administratif, compte de gestion) et date. Collecte à organiser.',nc:1},
+ 'IND-11':{n:'Participation documentée',u:'nombre',f:v=>v==null?'':nb(v)+' sessions',def:'Nombre de concertations avec compte rendu. En attendant les comptes rendus, la fiche montre les sessions du conseil déclarées.'},
+ 'IND-12':{n:'Équipements de proximité',u:'nombre',def:'Nombre d’équipements par catégorie et statut, écoles et santé séparées. Données en texte libre à structurer (Fatick).',nc:1},
+};
+const ORDER=Object.keys(IND);
+const hasAny=c=>Object.values(D.O).some(o=>o[c]&&Object.values(o[c]).some(x=>x.v!=null));
+ORDER.forEach(c=>{ const r=D.ind&&D.ind[c]; if(!r) return; if(r.n) IND[c].n=r.n; if(r.def) IND[c].def=r.def;
+  if(IND[c].nc&&hasAny(c)){ delete IND[c].nc; const cat=r.cat||[]; IND[c].f=r.vt==='category'?(v=>{const m=cat.find(x=>x.value===v);return m?m.label:String(v??'');}):(v=>v==null?'':nb(v)); } });
+const SRC=i=>D.SRC[i]??'';
+const NOTE=i=>i==null?'':D.NOTE[i];
+const obs=(tid,ind,y)=>O[tid]?.[ind]?.[String(y)];
+function latest(tid,ind){const ys=O[tid]?.[ind]; if(!ys) return null; const k=Object.keys(ys).filter(y=>ys[y].v!=null).sort().pop(); return k?{y:+k,...ys[k]}:null;}
+function latestOk(tid,ind){const ys=O[tid]?.[ind]; if(!ys) return null; const k=Object.keys(ys).filter(y=>ys[y].v!=null&&ys[y].s!=='a_verifier').sort().pop(); return k?{y:+k,...ys[k]}:null;}
+function hasData(tid){const o=O[tid]; if(!o) return false; return ['IND-02','GOV-PERS'].some(i=>o[i]&&Object.values(o[i]).some(x=>x.v!=null));}
+function coverage(tid){let n=0; ORDER.forEach(i=>{ if(latest(tid,i)) n++; }); return n;}
+
+/* ------------------------------------------------------------- état (session) */
+// Exercice de référence : le plus récent dont la couverture atteint au moins la moitié de celle
+// de l'exercice le mieux couvert (un exercice en cours, à peine renseigné, n'est pas retenu)
+const YREF=(()=>{ const n={}; Object.values(O).forEach(o=>{ const s=o['IND-02']; if(s) Object.keys(s).forEach(k=>{ if(s[k].v!=null) n[k]=(n[k]||0)+1; }); });
+  const max=Math.max(0,...Object.values(n)); const ok=Object.keys(n).filter(k=>n[k]>=max/2).map(Number); return ok.length?Math.max(...ok):YEARS[YEARS.length-1]; })();
+const S={mode:'pub',view:'home',tid:null,tab:'synthese',cmp:[],cmpInd:'IND-06',cmpYear:YREF,mapInd:'IND-06',mapYear:YREF,mapLevel:'dep',mapSel:null,
+  terrQ:'',terrReg:'Toutes',terrType:'commune',terrData:'tous',docQ:'',docTh:'Tous',annQ:'',annReg:'Toutes',
+  annProps:[]};
+const PILOTES=T.filter(t=>t.pi);
+if(PILOTES.length) S.terrReg=PILOTES[0].r;
+
+/* ------------------------------------------------------------- utilitaires UI */
+function toast(m){const t=$('#toast'); t.textContent=m; t.hidden=false; clearTimeout(toast.h); toast.h=setTimeout(()=>t.hidden=true,3200);}
+function dialog(title,html,after){$('#dlg-t').textContent=title; $('#dlg-b').innerHTML=html; const d=$('#dlg'); if(!d.open) d.showModal(); after&&after($('#dlg-b'));}
+function copyText(txt,ta){ const done=()=>toast('Copié dans le presse-papiers'); try{ navigator.clipboard.writeText(txt).then(done,()=>{ta&&ta.select();toast('Sélection prête : copiez avec Ctrl+C');}); }catch(e){ ta&&ta.select(); toast('Sélection prête : copiez avec Ctrl+C'); } }
+function csvDialog(title,rows,cite){
+  const txt=rows.map(r=>r.map(c=>{c=c==null?'':String(c); return /[;"\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c;}).join(';')).join('\n');
+  dialog(title,`<p class="small">Export UTF-8, séparateur point-virgule. Citation : <i>${esc(cite)}</i></p><textarea class="csv" id="csv-ta" readonly>${esc(txt)}</textarea><div class="row"><button class="btn pri" type="button" id="csv-c">${ic('copy')}Copier le CSV</button><span class="cap">${rows.length-1} lignes</span></div>`,b=>{ b.querySelector('#csv-c').onclick=()=>copyText(txt,b.querySelector('#csv-ta')); });
+}
+function go(view,extra={}){Object.assign(S,{view},extra); H.aller(view); }
+function render(){ H.rendre(); }
+
+/* ------------------------------------------------------------- recherche (F01) */
+const ALIAS={'ziguichor':'ziguinchor','sehiou':'sedhiou','sedhiou':'sedhiou'};
+const IDX=T.map(t=>({t,k:norm(t.n+' '+(t.t==='cd'?t.d:''))}));
+function search(q){ q=norm(q); if(q.length<2) return []; q=q.split(' ').map(w=>ALIAS[w]||w).join(' ');
+  const res=[]; for(const x of IDX){ const p=x.k.indexOf(q); if(p>=0) res.push([p===0?0:(x.k.includes(' '+q)?1:2),x.t]); }
+  res.sort((a,b)=>a[0]-b[0]||(b[1].p||0)-(a[1].p||0)); return res.slice(0,8).map(r=>r[1]); }
+function searchBox(id,big){
+  return `<div class="search" role="combobox" aria-expanded="false" aria-haspopup="listbox">${ic('search','')}<label class="sr" for="${id}">Rechercher une collectivité</label><input id="${id}" type="search" autocomplete="off" placeholder="Nom d'une commune, d'un département… (ex. Sedhiou, Ziguichor)" ${big?'':'style="min-height:46px;padding-block:10px;font-size:16px"'}><div class="sugg" role="listbox" hidden></div></div>`;
+}
+function bindSearch(root,id){
+  const inp=root.querySelector('#'+id), box=inp.parentElement.querySelector('.sugg'); let cur=-1,list=[];
+  const draw=()=>{ list=search(inp.value); box.hidden=!list.length&&inp.value.length<2; if(!list.length){ box.innerHTML=inp.value.length>=2?`<div style="padding:14px 16px" class="small muted">Aucune collectivité ne correspond. Vérifiez l'orthographe.</div>`:''; box.hidden=inp.value.length<2; return;}
+    box.innerHTML=list.map((t,i)=>`<button type="button" role="option" data-id="${t.id}" class="${i===cur?'on':''}"><span><b>${esc(t.n)}</b> <span class="small muted">· ${TYPE[t.t]} · Dépt. ${esc(t.d)} · Rég. ${esc(t.r)}</span></span>${hasData(t.id)?'<span class="badge b-controlee">Données</span>':'<span class="badge b-absente">Pas encore de données</span>'}</button>`).join('');
+    box.querySelectorAll('button').forEach(b=>b.onclick=()=>openFiche(b.dataset.id)); };
+  inp.addEventListener('input',()=>{cur=-1;draw();});
+  inp.addEventListener('keydown',e=>{ if(e.key==='ArrowDown'){cur=Math.min(cur+1,list.length-1);draw();e.preventDefault();} if(e.key==='ArrowUp'){cur=Math.max(cur-1,0);draw();e.preventDefault();} if(e.key==='Enter'&&list.length){openFiche(list[Math.max(cur,0)].id);} if(e.key==='Escape'){box.hidden=true;} });
+  inp.addEventListener('blur',()=>setTimeout(()=>box.hidden=true,200));
+}
+function openFiche(id,tab='synthese'){ go('fiche',{tid:id,tab}); }
+
+/* ------------------------------------------------------------- agrégations (carte, régions) */
+const COMM=T.filter(t=>t.t==='commune');
+function aggregate(ids,ind,y){
+  // somme des montants des communes renseignées, ratios recalculés (RG-04.2)
+  let a={rec_e:0,rec_p:0,prop_e:0,tr_e:0,dep_e:0,dep_p:0,di_e:0,pop:0},n=0,N=ids.length,pop=0;
+  ids.forEach(id=>{ const o=obs(id,'IND-02',y); if(!o||o.v==null||!o.d) return; if(o.s==='a_verifier') return; n++; for(const k in a) if(o.d[k]!=null) a[k]+=o.d[k]; if(TI[id].p) a.pop+=TI[id].p; });
+  let v=null;
+  if(n){ switch(ind){
+    case 'IND-02':v=a.rec_e;break; case 'IND-03':v=a.prop_e;break; case 'IND-04':v=a.tr_e;break;
+    case 'IND-05':v=a.rec_e?100*a.tr_e/a.rec_e:null;break; case 'IND-06':v=a.rec_p?100*a.rec_e/a.rec_p:null;break;
+    case 'IND-07':v=a.dep_p?100*a.dep_e/a.dep_p:null;break; case 'IND-08':v=a.pop?a.di_e/a.pop:null;break; } }
+  return {v,n,N,a};
+}
+const depCommunes={}; COMM.forEach(t=>{(depCommunes[t.r+'|'+t.d]??=[]).push(t.id);});
+const regCommunes={}; COMM.forEach(t=>{(regCommunes[t.r]??=[]).push(t.id);});
+const REGIONS=[...new Set(T.map(t=>t.r))].filter(Boolean).sort((a,b)=>a.localeCompare(b,'fr'));
+const regAvec=k=>REGIONS.filter(r=>T.some(t=>t.r===r&&O[t.id]?.[k]&&Object.values(O[t.id][k]).some(x=>x.v!=null)));
+const FIN_REGS=regAvec('IND-02'), GOV_REGS=[...new Set([...regAvec('GOV-PERS'),...regAvec('GOV-ELUS'),...regAvec('IND-11')])];
+const nRegTxt=n=>n>1?`${n} régions`:`${n} région`;
+
+/* ------------------------------------------------------------- graphiques */
+function colChart(rows,{h=230,keys}={}){
+  // rows: [{label, a (prévu), b (exécuté), sa, sb}]
+  const W=640,P={l:56,r:8,t:18,b:30}; const max=Math.max(1,...rows.flatMap(r=>[r.a||0,r.b||0]));
+  const step=niceStep(max); const top=Math.ceil(max/step)*step; const iw=W-P.l-P.r, ih=h-P.t-P.b; const gw=iw/rows.length; const bw=Math.min(28,gw/2.8);
+  const y=v=>P.t+ih-(v/top)*ih; let g='';
+  for(let v=0;v<=top+1;v+=step) g+=`<g class="grid"><line x1="${P.l}" x2="${W-P.r}" y1="${y(v)}" y2="${y(v)}"/></g><text x="${P.l-8}" y="${y(v)+4}" text-anchor="end">${mf(v)}</text>`;
+  rows.forEach((r,i)=>{ const cx=P.l+gw*i+gw/2;
+    if(r.a!=null) g+=`<rect x="${cx-bw-2}" y="${y(r.a)}" width="${bw}" height="${Math.max(0,y(0)-y(r.a))}" rx="3" fill="var(--data-planned)"><title>Prévu ${r.label} : ${fcfa(r.a)}</title></rect>`;
+    if(r.b!=null) g+=`<rect x="${cx+2}" y="${y(r.b)}" width="${bw}" height="${Math.max(0,y(0)-y(r.b))}" rx="3" fill="${r.warn?'var(--warning)':'var(--teal)'}"><title>Exécuté ${r.label} : ${fcfa(r.b)}</title></rect>`;
+    if(r.a==null&&r.b==null) g+=`<text x="${cx}" y="${y(0)-8}" text-anchor="middle">absente</text>`;
+    g+=`<text x="${cx}" y="${h-8}" text-anchor="middle">${r.label}</text>`; });
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${h}" role="img" aria-label="Graphique prévu et exécuté par année">${g}</svg></div><div class="keys"><span><i style="background:var(--data-planned)"></i>${keys?.[0]||'Prévu'}</span><span><i style="background:var(--teal)"></i>${keys?.[1]||'Exécuté'}</span><span><i style="background:var(--warning)"></i>Exécuté, à vérifier</span></div>`;
+}
+function niceStep(max){ const raw=max/4; const p=Math.pow(10,Math.floor(Math.log10(raw))); const n=raw/p; return (n<=1?1:n<=2?2:n<=2.5?2.5:n<=5?5:10)*p; }
+function lineChart(series,{h=200,unit='%',max}={}){
+  const W=640,P={l:44,r:12,t:16,b:28}; const all=series.flatMap(s=>s.pts.map(p=>p[1]).filter(v=>v!=null)); const mx=max??Math.max(10,...all);
+  const step=niceStep(mx), top=Math.ceil(mx/step)*step, iw=W-P.l-P.r, ih=h-P.t-P.b;
+  const x=i=>P.l+iw*(YEARS.length>1?i/(YEARS.length-1):.5), y=v=>P.t+ih-(v/top)*ih; let g='';
+  for(let v=0;v<=top+1e-9;v+=step) g+=`<g class="grid"><line x1="${P.l}" x2="${W-P.r}" y1="${y(v)}" y2="${y(v)}"/></g><text x="${P.l-8}" y="${y(v)+4}" text-anchor="end">${Math.round(v)}${unit==='%'?' %':''}</text>`;
+  YEARS.forEach((yr,i)=>g+=`<text x="${x(i)}" y="${h-6}" text-anchor="middle">${yr}</text>`);
+  series.forEach(s=>{ let d='',pen=false; s.pts.forEach((p,i)=>{ if(p[1]==null){pen=false;return;} d+=(pen?'L':'M')+x(i)+','+y(p[1]); pen=true; });
+    g+=`<path d="${d}" fill="none" stroke="${s.c}" stroke-width="2.5"/>`;
+    s.pts.forEach((p,i)=>{ if(p[1]!=null) g+=`<circle cx="${x(i)}" cy="${y(p[1])}" r="4" fill="${p[2]==='a_verifier'?'var(--warning)':s.c}" stroke="var(--surface-000)" stroke-width="1.5"><title>${s.n} ${YEARS[i]} : ${pct(p[1])}</title></circle>`; }); });
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${h}" role="img" aria-label="Évolution des ratios">${g}</svg></div><div class="keys">${series.map(s=>`<span><i style="background:${s.c}"></i>${s.n}</span>`).join('')}<span><i style="background:var(--warning)"></i>Point à vérifier</span></div>`;
+}
+
+/* ------------------------------------------------------------- carte */
+function mapSVG({ind,year,level,selDep,small,highlight}){
+  const W=1000,H=D.mapH; let vals={};
+  if(level==='dep') D.geoDep.forEach(g=>{ if(!g.dep) return; const ids=depCommunes[g.reg+'|'+g.dep]||[]; vals[g.nom]=aggregate(ids,ind,year); });
+  else D.geoReg.forEach(g=>{ const reg=Object.keys(regCommunes).find(r=>norm(r)===norm(g.nom)); vals[g.nom]=aggregate(regCommunes[reg]||[],ind,year); });
+  const arr=Object.values(vals).map(x=>x.v).filter(v=>v!=null).sort((a,b)=>a-b);
+  const br=arr.length?[.2,.4,.6,.8].map(q=>arr[Math.min(arr.length-1,Math.floor(q*arr.length))]):[];
+  const cls=v=>{ let i=0; while(i<br.length&&v>br[i]) i++; return i+1; };
+  const geo=level==='dep'?D.geoDep:D.geoReg;
+  let paths=geo.map(g=>{ const x=vals[g.nom]; const on=(small&&highlight&&g.dep===highlight)||(selDep===g.nom);
+    const fill=small?(g.dep===highlight?'var(--brand)':'var(--surface-200)'):(x&&x.v!=null?`var(--seq-${cls(x.v)})`:'url(#hatch)');
+    return `<path class="dep${on?' on':''}" data-k="${esc(g.nom)}" d="${g.p}" fill="${fill}"><title>${esc(g.nom)}</title></path>`; }).join('');
+  if(level==='dep') paths+=D.geoReg.map(g=>`<path class="reg" d="${g.p}"/>`).join('');
+  const svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Carte du Sénégal par ${level==='dep'?'département':'région'}"><defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="var(--surface-200)"/><line x1="0" y1="0" x2="0" y2="8" stroke="var(--no-data)" stroke-width="3"/></pattern></defs>${paths}</svg>`;
+  return {svg,vals,br,cls};
+}
+
+/* ============================================================= VUES PUBLIQUES */
+const NAV_PUB=[['home','Accueil'],['territoires','Territoires'],['carte','Carte'],['finances','Finances'],['comparer','Comparer'],['annuaire','Annuaire des maires'],['documents','Documents']];
+const NAV_BO=[['tableau','Tableau de bord'],['imports','Imports'],['circuit','Validation'],['controles','Alertes'],['signalements','Signalements'],['journal','Journal']];
+
+function vHome(){
+  const nCom=COMM.length, popT=COMM.reduce((s,t)=>s+(t.p||0),0);
+  const withFin=T.filter(t=>obs(t.id,'IND-02',YREF)?.v!=null).length;
+  const pilot=PILOTES;
+  const regAgg=aggregate(Object.values(regCommunes).flat(),'IND-06',YREF);
+  const m=mapSVG({ind:'IND-06',year:YREF,level:'dep'});
+  const ex=[...T.filter(t=>t.pi&&t.t==='commune'&&hasData(t.id)),...T.filter(t=>!t.pi&&t.t==='commune'&&hasData(t.id))].slice(0,4);
+  const finAnnees=YEARS.length?`${YEARS[0]}–${YEARS[YEARS.length-1]}`:'';
+  const govAnnees=YEARS_GOV.length?`${YEARS_GOV[0]}–${YEARS_GOV[YEARS_GOV.length-1]}`:'';
+  return `
+  <section class="hero"><div class="wrap">
+    <div class="stack l">
+      <span class="cap" style="text-transform:uppercase">Observatoire des collectivités territoriales du Sénégal</span>
+      <h1>Trouvez votre commune, son budget et son conseil</h1>
+      <p class="lead muted">Chaque chiffre est daté, sourcé et accompagné de son statut de vérification.</p>
+      ${searchBox('q-home',true)}
+      <div class="row small"><span class="muted">Exemples :</span>${ex.map(t=>`<button class="chip" type="button" data-open="${t.id}">${esc(t.n)}</button>`).join('')}</div>
+    </div>
+    <div class="map" style="position:relative"><button type="button" class="sr" data-go="carte">Ouvrir la carte</button><div data-go="carte" style="cursor:pointer" title="Ouvrir la carte et le tableau">${m.svg}</div>
+      <p class="cap">Réalisation des recettes ${YREF} par département · ${legendInline(m.br,'IND-06')} · Fond : geoBoundaries (CC BY 4.0)</p></div>
+  </div></section>
+
+  <section class="stack">
+    <h2>Chiffres clés</h2>
+    <div class="grid g4">
+      <div class="kpi"><span class="fig">${nb(T.length)}</span><span class="lbl">collectivités territoriales</span><span class="cap">${nb(nCom)} communes · ${T.filter(t=>t.t==='cd').length} départements · ${T.filter(t=>t.t==='ville').length} villes · Référentiel ADL</span></div>
+      <div class="kpi"><span class="fig">${nb(popT)}</span><span class="lbl">habitants en 2023</span><span class="cap">Somme des communes rapprochées (${nb(COMM.filter(t=>t.p).length)}/${nb(nCom)}) · ANSD</span></div>
+      <div class="kpi"><span class="fig">${nb(withFin)}</span><span class="lbl">collectivités avec un compte ${YREF}</span><span class="cap">${nRegTxt(FIN_REGS.length)} sur ${REGIONS.length} · Synthèses finances locales ONDDL</span></div>
+      <div class="kpi"><span class="fig">${regAgg.v!=null?pct(Math.round(regAgg.v)):'—'}</span><span class="lbl">des recettes prévues encaissées en ${YREF}</span><span class="cap">${regAgg.n} communes contrôlées · ratio recalculé sur les montants</span></div>
+    </div>
+  </section>
+
+  <section class="grid g2">
+    <div class="card stack">
+      <div class="row" style="justify-content:space-between"><h2>Pilote : ${pilot.length} communes</h2>${badge('validee','Circuit de validation ONDDL')}</div>
+      <p class="small muted">Proposition de pilote : communes de Kolda, Sédhiou et Ziguinchor ayant les séries les plus complètes (cadrage §5.2).</p>
+      <div class="row" style="gap:8px">${pilot.map(t=>`<button class="chip" type="button" data-open="${t.id}">${esc(t.n)}</button>`).join('')}</div>
+    </div>
+    <div class="card stack">
+      <h2>Dernières mises à jour</h2>
+      <ul class="log">
+        <li><b>Finances locales ${finAnnees}</b> · ${FIN_REGS.length>1?FIN_REGS.length+' régions publiées':FIN_REGS.length+' région publiée'}, ${nb(T.filter(t=>O[t.id]?.['IND-02']).length)} collectivités, chaque valeur validée avant publication</li>
+        <li><b>Gouvernance ${govAnnees}</b> · personnel, conseil, état civil : ${nb(Object.values(O).filter(o=>o['GOV-PERS']||o['GOV-ELUS']).length)} collectivités</li>
+        <li><b>Population de référence</b> · ANSD, ${nb(COMM.filter(t=>t.p).length)} communes rapprochées du référentiel</li>
+        <li><b>Catalogue documentaire</b> · ${D.docs.length} document${D.docs.length>1?'s':''} et ${D.datasets.length} jeux de données</li>
+      </ul>
+      <button class="btn sm" type="button" data-go="documents" style="align-self:flex-start">Voir les documents et données ${ic('arrow')}</button>
+    </div>
+  </section>`;
+}
+function legendInline(br,ind){ if(!br.length) return 'aucune donnée'; const f=IND[ind].f; return `paliers ${br.map(v=>f(v)).join(' / ')}`; }
+
+function vTerritoires(){
+  const regs=[...new Set(T.map(t=>t.r))].sort((a,b)=>a.localeCompare(b,'fr'));
+  let list=T.filter(t=>(S.terrReg==='Toutes'||t.r===S.terrReg)&&(S.terrType==='tous'||t.t===S.terrType));
+  if(S.terrData==='oui') list=list.filter(t=>hasData(t.id)); if(S.terrData==='non') list=list.filter(t=>!hasData(t.id));
+  list.sort((a,b)=>a.d.localeCompare(b.d,'fr')||a.n.localeCompare(b.n,'fr'));
+  return `<div class="stack l">
+    <div class="stack"><h1>Territoires</h1><p class="muted">Les ${nb(T.length)} collectivités du référentiel, avec ou sans données. Un code provisoire stable est attribué en attendant les codes officiels ANSD.</p></div>
+    ${searchBox('q-terr')}
+    <div class="row">
+      <label class="field">Région<select id="f-reg"><option>Toutes</option>${regs.map(r=>`<option ${r===S.terrReg?'selected':''}>${r}</option>`).join('')}</select></label>
+      <label class="field">Type<select id="f-type">${[['tous','Tous'],['commune','Communes'],['cd','Conseils départementaux'],['ville','Villes']].map(([v,l])=>`<option value="${v}" ${v===S.terrType?'selected':''}>${l}</option>`).join('')}</select></label>
+      <label class="field">Données<select id="f-data">${[['tous','Toutes'],['oui','Renseignées'],['non','Pas encore de données']].map(([v,l])=>`<option value="${v}" ${v===S.terrData?'selected':''}>${l}</option>`).join('')}</select></label>
+    </div>
+    <p class="cap">${nb(list.length)} collectivités affichées</p>
+    <div class="tbl"><table><thead><tr><th>Collectivité</th><th>Code</th><th>Département</th><th>Région</th><th class="n">Population 2023</th><th>Données</th><th class="n">Couverture</th></tr></thead><tbody>
+    ${list.slice(0,300).map(t=>`<tr class="click" data-open="${t.id}"><td><b>${esc(t.n)}</b> <span class="small muted">${TYPE[t.t]}</span> ${t.pi?'<span class="badge b-pilote">Pilote</span>':''}</td><td class="mono">${t.c}</td><td>${esc(t.d)}</td><td>${esc(t.r)}</td><td class="n">${t.p?nb(t.p):'<span class="muted small">Donnée absente</span>'}</td><td>${hasData(t.id)?badge('controlee','Renseignées'):badge('absente','Pas encore de données')}</td><td class="n">${coverage(t.id)}/12</td></tr>`).join('')}
+    </tbody></table></div>${list.length>300?`<p class="cap">300 premières lignes affichées : filtrez par région.</p>`:''}
+  </div>`;
+}
+
+/* ----- fiche collectivité (F02) */
+function vFiche(){
+  const t=TI[S.tid]; if(!t) return '<p>Collectivité introuvable.</p>';
+  const cov=coverage(t.id); const pop=latest(t.id,'IND-01');
+  const tabs=[['synthese','Synthèse'],['finances','Finances'],['gouvernance','Gouvernance et services'],['transparence','Transparence'],['documents','Documents']];
+  let body='';
+  if(S.tab==='synthese') body=ficheSynthese(t);
+  if(S.tab==='finances') body=ficheFinances(t);
+  if(S.tab==='gouvernance') body=ficheGouv(t);
+  if(S.tab==='transparence') body=ficheTransp(t);
+  if(S.tab==='documents') body=ficheDocs(t);
+  const mini=mapSVG({ind:'IND-02',year:YREF,level:'dep',small:true,highlight:t.d}).svg;
+  return `
+  <section class="fhead"><div class="wrap">
+    <div class="stack">
+      <div class="crumbs"><button type="button" data-go="territoires">Territoires</button><span>›</span><span>Rég. ${esc(t.r)}</span><span>›</span><span>Dépt. ${esc(t.d)}</span></div>
+      <div class="row" style="gap:10px"><h1>${t.t==='commune'?'Commune de ':''}${esc(t.n)}</h1>${t.pi?'<span class="badge b-pilote">Commune pilote</span>':''}</div>
+      <div class="row small muted" style="gap:14px"><span>${TYPE[t.t]}</span><span class="mono">${esc(t.c)}</span><span>Rattachement : ${t.t==='commune'?`Dépt. ${esc(t.d)} → `:''}Rég. ${esc(t.r)}</span></div>
+      <div class="facts">
+        <div><span class="cap">POPULATION ${pop?pop.y:''}</span><b>${pop?nb(pop.v)+' hab.':'—'}</b><span class="cap">${pop?'ANSD':'Donnée absente'}</span></div>
+        <div><span class="cap">COUVERTURE</span><b>${cov}/12 indicateurs</b><span class="cap">seuil de réception : 8/12</span></div>
+        <div><span class="cap">${t.t==='cd'?'PRÉSIDENT':'MAIRE'}</span><b style="font-size:16px">${D.maires?.[t.id]?.nom?esc(D.maires[t.id].nom):t.t!=='cd'?'À renseigner':'—'}</b><span class="cap">${D.maires?.[t.id]?.nom?'Annuaire : vérifié (vie-publique)':t.t!=='cd'?'Annuaire : identité non encore vérifiée':''}</span></div>
+      </div>
+      <div class="actionbar">
+        <button class="btn pri" type="button" id="a-cmp">${ic('compare')}Comparer</button>
+        <button class="btn" type="button" id="a-fiche">${ic('dl')}Fiche (CSV)</button>
+        <button class="btn" type="button" id="a-sig">${ic('flag')}Signaler une erreur</button>
+      </div>
+    </div>
+    <div class="mini map"><div style="max-width:260px">${mini}</div><p class="cap">Département de ${esc(t.d)} · limites communales officielles non disponibles</p></div>
+  </div></section>
+  <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" type="button" aria-selected="${S.tab===k}" data-tab="${k}">${l}</button>`).join('')}</div>
+  ${body}`;
+}
+function tileFor(t,ind){
+  const d=IND[ind]; const L=latest(t.id,ind);
+  if(d.nc) return `<div class="tile"><div class="top"><span class="code">${ind}</span>${badge('non_collectee')}</div><span class="nm">${d.n}</span><span class="fig none">Non collectée</span><span class="cap">Collecte prévue avant le 26 mars 2027</span></div>`;
+  if(!L){ const any=O[t.id]?.[ind]; const last=any?Object.entries(any).sort().pop():null; const s=last?last[1].s:'absente';
+    return `<div class="tile"><div class="top"><span class="code">${ind}</span>${badge(s==='non_calculable'?'non_calculable':'absente')}</div><span class="nm">${d.n}</span><span class="fig none">${s==='non_calculable'?'Non calculable':'Donnée absente'}</span><span class="cap">${esc(last?NOTE(last[1].n)||'':'Aucune source pour cette collectivité')}</span></div>`; }
+  return `<div class="tile"><div class="top"><span class="code">${ind}</span>${badge(L.s)}</div><span class="nm">${d.n}</span><span class="fig">${d.f(L.v)}</span><span class="cap">${L.y} · ${esc(shortSrc(SRC(L.src)))}</span>${L.n!=null?`<span class="small" style="color:var(--warning)">${esc(NOTE(L.n))}</span>`:''}</div>`;
+}
+const shortSrc=s=>s.replace(/\.xlsx.*/,'').replace(/^Calculé : .*/,'Calcul ONDDL');
+function ficheSynthese(t){
+  const r=latestOk(t.id,'IND-06'), rec=latestOk(t.id,'IND-02');
+  let reading='';
+  if(r&&rec){ const per=Math.round(r.v); reading=`Sur 100 F de recettes prévues, ${per} F ont été encaissés en ${r.y}.`; }
+  return `<div class="stack l">
+    ${reading?`<p class="reading">${reading}</p>`:''}
+    <div class="grid g4">${ORDER.map(i=>tileFor(t,i)).join('')}</div>
+    <div class="notice explain">${ic('info')}<div><strong>Ce que ces chiffres ne disent pas</strong>Une valeur « À vérifier » a déclenché une règle de contrôle (variation de plus de 50 %, total incohérent…). Elle reste affichée avec son alerte et n'entre pas dans les agrégats départementaux.</div></div>
+  </div>`;
+}
+function ficheFinances(t){
+  const rows=YEARS.map(y=>{ const o=obs(t.id,'IND-02',y); const d=o?.d; return {label:y,a:d?d.rec_p:null,b:o&&o.v!=null?o.v:null,warn:o?.s==='a_verifier',o}; });
+  const rowsD=YEARS.map(y=>{ const o=obs(t.id,'IND-02',y); const d=o?.d; return {label:y,a:d?d.dep_p:null,b:o&&o.v!=null&&d?d.dep_e:null,warn:o?.s==='a_verifier'}; });
+  if(rows.every(r=>r.a==null&&r.b==null)) return `<div class="notice info">${ic('info')}<div><strong>Pas encore de données financières</strong>Aucune synthèse de finances locales n'est disponible pour ${esc(t.n)}. La région ${esc(t.r)} ${FIN_REGS.includes(t.r)?'est couverte, mais cette collectivité n\'y figure pas':`n'est pas encore couverte par les synthèses publiées (${FIN_REGS.length} régions sur ${REGIONS.length})`}.</div></div>`;
+  const L=latestOk(t.id,'IND-02')||latest(t.id,'IND-02'); const d=L?.d;
+  const ratio=lineChart([
+    {n:'Réalisation des recettes',c:'var(--cat-1)',pts:YEARS.map(y=>{const o=obs(t.id,'IND-06',y);return [y,o?.v??null,o?.s];})},
+    {n:'Exécution des dépenses',c:'var(--cat-2)',pts:YEARS.map(y=>{const o=obs(t.id,'IND-07',y);return [y,o?.v??null,o?.s];})},
+    {n:'Part des transferts',c:'var(--cat-3)',pts:YEARS.map(y=>{const o=obs(t.id,'IND-05',y);return [y,o?.v??null,o?.s];})},
+  ],{unit:'%'});
+  const tbl=`<div class="tbl"><table><caption>Montants et statuts par exercice (FCFA)</caption><thead><tr><th>Exercice</th><th class="n">Recettes prévues</th><th class="n">Recettes réalisées</th><th class="n">dont propres</th><th class="n">dont transferts</th><th class="n">Dépenses exécutées</th><th class="n">dont investissement</th><th>Statut</th></tr></thead><tbody>
+    ${YEARS.map(y=>{const o=obs(t.id,'IND-02',y); const d=o?.d; if(!o) return `<tr><td>${y}</td><td colspan="6" class="muted">Donnée absente</td><td>${badge('absente')}</td></tr>`;
+      if(o.v==null) return `<tr><td>${y}</td><td class="n">${d?nb(d.rec_p):''}</td><td colspan="5" class="muted small">${esc(NOTE(o.n))}</td><td>${badge('absente')}</td></tr>`;
+      return `<tr><td>${y}</td><td class="n">${nb(d.rec_p)}</td><td class="n"><b>${nb(d.rec_e)}</b></td><td class="n">${nb(d.prop_e)}</td><td class="n">${nb(d.tr_e)}</td><td class="n">${nb(d.dep_e)}</td><td class="n">${nb(d.di_e)}</td><td>${badge(o.s)}${o.n!=null?`<div class="small muted" style="white-space:normal;min-width:180px">${esc(NOTE(o.n))}</div>`:''}</td></tr>`;}).join('')}
+  </tbody></table></div>`;
+  const src=L?SRC(L.src):'';
+  const prop=d&&d.rec_e?Math.round(100*d.prop_e/d.rec_e):null;
+  return `<div class="stack l">
+    ${L&&L.s!=='a_verifier'&&d&&d.rec_e?`<p class="reading">En ${L.y}, ${esc(t.n)} a encaissé ${fcfa(d.rec_e)} hors reports, dont ${prop} % de ressources propres et ${Math.round(100*d.tr_e/d.rec_e)} % de transferts de l'État.</p>`:''}
+    <div class="grid g2">
+      <div class="card stack"><h3>Recettes : prévu et réalisé <abbr title="Recette prévue : montant inscrit au budget. Recette recouvrée : montant effectivement encaissé." style="cursor:help">${ic('info')}</abbr></h3>${colChart(rows,{keys:['Prévu (budget)','Réalisé (recouvré)']})}<p class="cap">Hors reports à nouveau · Source : ${esc(src.split(' › ')[0])}</p></div>
+      <div class="card stack"><h3>Dépenses : crédits et exécution</h3>${colChart(rowsD,{keys:['Crédits prévus','Exécuté']})}<p class="cap">Stade d'exécution non précisé dans la source</p></div>
+    </div>
+    ${d&&L.s!=='a_verifier'?`<div class="grid g3">
+      ${axis('Fonctionnement / investissement',[['Fonctionnement',d.rf_e,'var(--cat-2)'],['Investissement',d.ri_e,'var(--cat-1)']],'Recettes réalisées '+L.y)}
+      ${axis('Ressources propres / transferts',[['Ressources propres (chap. 70–74)',d.prop_e,'var(--cat-1)'],['Transferts (chap. 75 et 10)',d.tr_e,'var(--cat-3)'],['Autres',Math.max(0,d.rec_e-d.prop_e-d.tr_e),'var(--data-planned)']],'Recettes réalisées '+L.y)}
+      ${axis('Transferts par fonds',[['FDD (dotation de fonctionnement)',d.fdd,'var(--cat-2)'],['FECT et fonds de concours',d.fect,'var(--cat-1)']],'Montants reçus '+L.y)}
+    </div>`:''}
+    <div class="card stack"><h3>Ratios publiés</h3>${ratio}</div>
+    ${tbl}
+    <div class="row"><button class="btn" type="button" id="csv-fin">${ic('dl')}Exporter ces montants (CSV)</button><span class="cap">Source : ${esc(src)}</span></div>
+  </div>`;
+}
+function axis(title,parts,sub){
+  const tot=parts.reduce((s,p)=>s+(p[1]||0),0)||1;
+  return `<div class="card stack"><h3>${title}</h3><p class="cap">${sub}</p>
+    <div style="display:flex;height:16px;border-radius:4px;overflow:hidden">${parts.map(p=>`<span style="width:${100*(p[1]||0)/tot}%;background:${p[2]}"></span>`).join('')}</div>
+    ${parts.map(p=>`<div class="row small" style="justify-content:space-between"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${p[2]};margin-right:6px"></i>${p[0]}</span><b class="num">${mf(p[1])} · ${Math.round(100*(p[1]||0)/tot)} %</b></div>`).join('')}</div>`;
+}
+function ficheGouv(t){
+  const o=O[t.id]||{};
+  if(!o['GOV-PERS']&&!o['GOV-ELUS']) return `<div class="notice info">${ic('info')}<div><strong>Pas encore de données de gouvernance</strong>Les synthèses gouvernance publiées couvrent ${nRegTxt(GOV_REGS.length)} ; ${esc(t.n)} n'y figure pas encore.</div></div>`;
+  const g=k=>latest(t.id,k);
+  const P=g('GOV-PERS'),E=g('GOV-ELUS'),Se=g('IND-11'),De=g('GOV-DELIB'),Ec=g('GOV-EC');
+  const card=(title,L,main,sub)=>`<div class="tile"><div class="top"><span class="nm">${title}</span>${L?badge(L.s):badge('absente')}</div><span class="fig">${L?main:'—'}</span><span class="cap">${L?sub:'Donnée absente'}</span>${L&&L.n!=null?`<span class="small" style="color:var(--warning)">${esc(NOTE(L.n))}</span>`:''}</div>`;
+  const elusRows=YEARS_GOV.map(y=>{const e=obs(t.id,'GOV-ELUS',y),p=obs(t.id,'GOV-PERS',y),s=obs(t.id,'IND-11',y);return `<tr><td>${y}</td><td class="n">${p?nb(p.v):'—'}</td><td class="n">${p&&p.f!=null?nb(p.f):'—'}</td><td class="n">${e?nb(e.h+e.f):'—'}</td><td class="n">${e?pct(e.v):'—'}</td><td class="n">${s?nb(s.v):'—'}</td></tr>`;}).join('');
+  return `<div class="stack l">
+    <div class="grid g4">
+      ${card('Personnel de la collectivité',P,P?nb(P.v)+' agents':'',P?`${P.y} · ${nb(P.f)} femmes, ${nb(P.h)} hommes`:'')}
+      ${card(t.t==='cd'?'Conseillères départementales':'Conseillères municipales',E,E?pct(E.v):'',E?`${E.y} · ${nb(E.f)} femmes sur ${nb(E.h+E.f)} élus`:'')}
+      ${card('Sessions du conseil',Se,Se?nb(Se.v)+' sessions':'',Se?`${Se.y} · comptes rendus non collectés`:'')}
+      ${card('Délibérations soumises',De,De?nb(De.v):'',De?`${De.y} · ${De.rej!=null?nb(De.rej)+' rejetée(s)':'rejets non renseignés'}`:'')}
+      ${card('Enfants de 12 mois enregistrés',Ec,Ec?pct(Ec.v):'',Ec?`${Ec.y} · état civil (4SB)`:'')}
+    </div>
+    <div class="tbl"><table><caption>Séries déclarées dans la synthèse gouvernance</caption><thead><tr><th>Année</th><th class="n">Agents</th><th class="n">dont femmes</th><th class="n">Conseillers</th><th class="n">Part de conseillères</th><th class="n">Sessions</th></tr></thead><tbody>${elusRows}</tbody></table></div>
+    <p class="cap">Source : ${esc(SRC((P||E||Se||{}).src))}</p>
+    <div class="notice explain">${ic('info')}<div><strong>Services et économie</strong>Les équipements de proximité (IND-12) et les indicateurs SIET du Pôle Casamance seront ajoutés après structuration des données en texte libre.</div></div>
+  </div>`;
+}
+function ficheTransp(t){
+  return `<div class="stack l"><div class="grid g3">${['IND-09','IND-10','IND-11'].map(i=>tileFor(t,i)).join('')}</div>
+  <div class="notice warn">${ic('alert')}<div><strong>Collecte à organiser</strong>La publication du budget et des comptes n'existe dans aucun fichier source. Le circuit F07 prévoit une saisie avec pièce justificative (lien ou PDF) et date de vérification.</div></div></div>`;
+}
+function ficheDocs(t){
+  const docs=D.docs.filter(d=>d.z==='National'||norm(d.z).includes(norm(t.r))||(d.z==='Pôle Casamance'&&['Kolda','Sédhiou','Ziguinchor'].includes(t.r)));
+  return `<div class="stack"><p class="muted">${docs.length} documents couvrent ce territoire (rattachement régional ou national).</p>${docTable(docs)}</div>`;
+}
+
+/* ----- carte et tableau (F03) */
+function vCarte(){
+  const inds=ORDER.filter(i=>IND[i].map);
+  const m=mapSVG({ind:S.mapInd,year:S.mapYear,level:S.mapLevel,selDep:S.mapSel});
+  const geo=S.mapLevel==='dep'?D.geoDep:D.geoReg;
+  const rows=geo.map(g=>({g,x:m.vals[g.nom]})).sort((a,b)=>(b.x?.v??-1)-(a.x?.v??-1));
+  const f=IND[S.mapInd].f;
+  const sel=S.mapSel&&m.vals[S.mapSel]?{g:geo.find(g=>g.nom===S.mapSel),x:m.vals[S.mapSel]}:null;
+  let selHtml='';
+  if(sel&&S.mapLevel==='dep'&&sel.g.dep){ const ids=depCommunes[sel.g.reg+'|'+sel.g.dep]||[];
+    selHtml=`<div class="card stack"><div class="row" style="justify-content:space-between"><h3>Département de ${esc(sel.g.dep)}</h3><button class="btn sm" type="button" id="m-clear">Effacer</button></div>
+    <p>${sel.x.v!=null?`<b>${f(sel.x.v)}</b> en ${S.mapYear} · ${sel.x.n}/${sel.x.N} communes contrôlées`:'Donnée absente pour cet exercice'}</p>
+    <div class="tbl"><table><thead><tr><th>Commune</th><th class="n">${IND[S.mapInd].n}</th><th>Statut</th></tr></thead><tbody>${ids.map(id=>{const o=obs(id,S.mapInd,S.mapYear);return `<tr class="click" data-open="${id}"><td>${esc(TI[id].n)}</td><td class="n">${o&&o.v!=null?f(o.v):''}</td><td>${o?badge(o.s,o.s==='absente'?'Absente':null):badge('absente','Absente')}</td></tr>`;}).join('')}</tbody></table></div></div>`; }
+  return `<div class="stack l">
+    <div class="stack"><h1>Carte et tableau</h1><p class="muted">Carte, légende et tableau sont synchronisés. Les ratios départementaux sont recalculés à partir des montants des communes contrôlées.</p></div>
+    <div class="row">
+      <label class="field">Indicateur<select id="m-ind">${inds.map(i=>`<option value="${i}" ${i===S.mapInd?'selected':''}>${i} · ${IND[i].n}</option>`).join('')}</select></label>
+      <label class="field">Exercice<select id="m-year">${YEARS.map(y=>`<option ${y===S.mapYear?'selected':''}>${y}</option>`).join('')}</select></label>
+      <label class="field">Niveau<select id="m-lvl"><option value="dep" ${S.mapLevel==='dep'?'selected':''}>Département</option><option value="reg" ${S.mapLevel==='reg'?'selected':''}>Région</option></select></label>
+    </div>
+    <div class="split" id="map-grid">
+      <div class="card stack map" style="position:relative" id="mapbox">${m.svg}<div class="tip" id="tip" hidden></div>
+        <div class="legend">${m.br.length?[0,1,2,3,4].map(i=>`<span class="it"><span class="sw" style="background:var(--seq-${i+1})"></span>${i===0?'≤ '+f(m.br[0]):i===4?'> '+f(m.br[3]):f(m.br[i-1])+' – '+f(m.br[i])}</span>`).join(''):''}<span class="it"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--no-data) 0 3px,var(--surface-200) 3px 7px)"></span>Donnée absente</span></div>
+        <p class="cap">Limites : geoBoundaries gbOpen SEN ${S.mapLevel==='dep'?'ADM2':'ADM1'} (CC BY 4.0), non officielles. Limites communales à obtenir auprès de l'ANSD.</p>
+      </div>
+      <div class="stack">${selHtml||`<div class="notice explain">${ic('info')}<div><strong>${IND[S.mapInd].n}</strong>${IND[S.mapInd].def}</div></div>`}
+      <div class="tbl" style="max-height:460px;overflow:auto"><table><thead><tr><th>${S.mapLevel==='dep'?'Département':'Région'}</th><th class="n">Valeur ${S.mapYear}</th><th class="n">Couverture</th></tr></thead><tbody>
+        ${rows.map(({g,x})=>`<tr class="click ${S.mapSel===g.nom?'hl':''}" data-sel="${esc(g.nom)}"><td>${esc(g.dep||g.nom)}</td><td class="n">${x&&x.v!=null?f(x.v):'<span class="muted">Donnée absente</span>'}</td><td class="n">${x?`${x.n}/${x.N}`:''}</td></tr>`).join('')}
+      </tbody></table></div>
+      <button class="btn sm" type="button" id="m-csv" style="align-self:flex-start">${ic('dl')}Exporter le tableau (CSV)</button></div>
+    </div>
+  </div>`;
+}
+
+/* ----- finances (F05) */
+function vFinances(){
+  const y=S.mapYear; const regs=Object.keys(regCommunes).sort((a,b)=>a.localeCompare(b,'fr'));
+  const rows=regs.map(r=>({r,a:aggregate(regCommunes[r],'IND-06',y)})).filter(x=>x.a.n);
+  const tot=aggregate(Object.values(regCommunes).flat(),'IND-02',y);
+  return `<div class="stack l">
+    <div class="stack"><h1>Finances locales</h1><p class="lead muted">Trois lectures séparées : prévu ou exécuté, fonctionnement ou investissement, ressources propres ou transferts.</p></div>
+    <div class="row"><label class="field">Exercice<select id="fy">${YEARS.map(v=>`<option ${v===y?'selected':''}>${v}</option>`).join('')}</select></label></div>
+    ${tot.n&&tot.a.rec_p?`<p class="reading">En ${y}, ${tot.n>1?`les ${tot.n} communes contrôlées`:'la commune contrôlée'} des ${nRegTxt(FIN_REGS.length)} couvertes ont encaissé ${fcfa(tot.a.rec_e)} sur ${fcfa(tot.a.rec_p)} prévus, soit ${pct(Math.round(1000*tot.a.rec_e/tot.a.rec_p)/10)}.</p>`:`<p class="reading">Aucun compte publié pour l'exercice ${y}.</p>`}
+    <div class="tbl"><table><caption>Agrégats régionaux ${y} · communes au statut contrôlé ou validé</caption><thead><tr><th>Région</th><th class="n">Communes</th><th class="n">Recettes prévues</th><th class="n">Recettes réalisées</th><th class="n">Réalisation</th><th class="n">Part des propres</th><th class="n">Part des transferts</th><th class="n">Invest. / hab.</th></tr></thead><tbody>
+      ${rows.map(({r,a})=>{const A=a.a;return `<tr><td><b>${r}</b></td><td class="n">${a.n}/${a.N}</td><td class="n">${nb(A.rec_p)}</td><td class="n">${nb(A.rec_e)}</td><td class="n">${A.rec_p?pct(Math.round(1000*A.rec_e/A.rec_p)/10):'—'}</td><td class="n">${A.rec_e?pct(Math.round(1000*A.prop_e/A.rec_e)/10):'—'}</td><td class="n">${A.rec_e?pct(Math.round(1000*A.tr_e/A.rec_e)/10):'—'}</td><td class="n">${A.pop?nb(A.di_e/A.pop)+' FCFA':''}</td></tr>`;}).join('')}
+    </tbody></table></div>
+    <div class="grid g3">
+      <div class="card stack"><h3>Recette prévue, recette recouvrée</h3><p class="small">La recette prévue est inscrite au budget voté. La recette recouvrée est effectivement encaissée. Le taux de réalisation rapporte la seconde à la première.</p></div>
+      <div class="card stack"><h3>Transferts reçus</h3><p class="small">Le FDD finance le fonctionnement (chap. 75), le FECT et les fonds de concours financent l'investissement (chap. 10). Seuls les montants reçus sont comptés, pas les notifications.</p></div>
+      <div class="card stack"><h3>Reports à nouveau</h3><p class="small">Le report (chap. 12) reprend l'excédent de l'exercice précédent. Il est exclu des recettes réalisées pour ne pas compter deux fois le même argent.</p></div>
+    </div>
+    ${REGIONS.length>FIN_REGS.length?`<div class="notice warn">${ic('alert')}<div><strong>Couverture</strong>Régions publiées : ${FIN_REGS.join(', ')||'aucune'}. Pas encore de finances locales validées pour ${REGIONS.filter(r=>!FIN_REGS.includes(r)).join(', ')}.</div></div>`:''}
+    <div class="row"><button class="btn pri" type="button" data-go="carte">${ic('map')}Voir sur la carte</button><button class="btn" type="button" data-go="comparer">${ic('compare')}Comparer des communes</button></div>
+  </div>`;
+}
+
+/* ----- comparateur (F04) */
+function vComparer(){
+  if(!S.cmp.length){ const s=T.find(t=>t.pi&&t.t==='commune'&&hasData(t.id))||COMM.find(t=>hasData(t.id))||COMM[0];
+    S.cmp=[s.id,...COMM.filter(x=>x.r===s.r&&x.id!==s.id&&hasData(x.id)&&x.p&&s.p).sort((a,b)=>Math.abs(a.p-s.p)-Math.abs(b.p-s.p)).slice(0,3).map(x=>x.id)]; }
+  S.cmp=S.cmp.filter(id=>TI[id]); const ids=S.cmp; const base=TI[ids[0]]; if(!base) return '<p>Aucune collectivité à comparer.</p>'; const f=IND[S.cmpInd].f; const inds=ORDER.filter(i=>IND[i].map);
+  const it=ids.map(id=>({t:TI[id],o:obs(id,S.cmpInd,S.cmpYear),d:obs(id,'IND-02',S.cmpYear)?.d}));
+  const vals=it.filter(x=>x.o&&x.o.v!=null).map(x=>x.o.v); const max=Math.max(1,...vals);
+  const incompatible=it.filter(x=>!x.o||x.o.v==null);
+  const types=new Set(ids.map(id=>TI[id].t));
+  const sugg=COMM.filter(t=>t.r===base.r&&!ids.includes(t.id)&&t.p&&base.p&&Math.abs(t.p-base.p)/base.p<.6&&hasData(t.id)).slice(0,6);
+  const cols={'IND-02':[['rec_p','Recettes prévues'],['rec_e','Recettes réalisées']],'IND-03':[['prop_e','Ressources propres'],['rec_e','Recettes réalisées']],'IND-04':[['fdd','FDD'],['fect','FECT et fonds de concours'],['tr_e','Total']],
+   'IND-05':[['tr_e','Transferts reçus'],['rec_e','Recettes réalisées']],'IND-06':[['rec_p','Prévisions'],['rec_e','Réalisations']],'IND-07':[['dep_p','Crédits'],['dep_e','Dépenses exécutées']],'IND-08':[['di_e','Dépenses d’investissement']]}[S.cmpInd];
+  const vals2=vals.slice().sort((a,b)=>a-b);
+  const bo=it[0].o;
+  const reading=bo&&bo.v!=null&&vals2.length>1?`En ${S.cmpYear}, ${esc(base.n)} : ${f(bo.v)} ; les autres communes comparées vont de ${f(Math.min(...it.slice(1).filter(x=>x.o?.v!=null).map(x=>x.o.v)))} à ${f(Math.max(...it.slice(1).filter(x=>x.o?.v!=null).map(x=>x.o.v)))}.`:'';
+  return `<div class="stack l">
+    <div class="stack"><h1>Comparer des collectivités</h1><p class="muted">2 à 4 collectivités de même type, même exercice, même définition. Aucun classement.</p></div>
+    <div class="card stack">
+      <span class="field">1. Collectivités comparées (${ids.length}/4)</span>
+      <div class="row" style="gap:8px">${ids.map((id,i)=>`<span class="chip" aria-pressed="${i===0}">${esc(TI[id].n)}${i===0?' · référence':''}${ids.length>2?`<button type="button" data-rm="${id}" aria-label="Retirer ${esc(TI[id].n)}" style="background:none;border:0;cursor:pointer;color:inherit;font-weight:700;padding:0 0 0 4px">×</button>`:''}</span>`).join('')}</div>
+      ${ids.length<4?`<div class="row small"><span class="muted">Suggestions (même type, même région, population proche) :</span>${sugg.map(t=>`<button class="chip" type="button" data-add="${t.id}">+ ${esc(t.n)}</button>`).join('')||'<span class="muted">aucune</span>'}</div><div style="max-width:520px">${searchBox('q-cmp')}</div>`:''}
+      <span class="field">2. Indicateur</span>
+      <div class="row" style="gap:8px">${inds.map(i=>`<button class="chip" type="button" data-ind="${i}" aria-pressed="${i===S.cmpInd}">${IND[i].n}</button>`).join('')}</div>
+      <label class="field" style="max-width:200px">3. Exercice (identique pour tous)<select id="c-year">${YEARS.map(y=>`<option ${y===S.cmpYear?'selected':''}>${y}</option>`).join('')}</select></label>
+    </div>
+    ${types.size>1?`<div class="notice warn">${ic('alert')}<div><strong>Types différents</strong>Comparez des collectivités de même type.</div></div>`:''}
+    <div class="split c2" id="cmp-grid">
+      <div class="stack l">
+        ${reading?`<p class="reading">${reading}</p>`:''}
+        <div class="card stack"><h3>${IND[S.cmpInd].n}, ${S.cmpYear}</h3>
+          <div class="hbar">${it.map((x,i)=>`<span>${esc(x.t.n)}</span><span class="tr">${x.o&&x.o.v!=null?`<span class="fl ${i===0?'hi':''}" style="width:${Math.max(1,100*x.o.v/max)}%;${x.o.s==='a_verifier'?'background:var(--warning)':''}"></span>`:'<span class="absent"></span>'}</span><span class="num" style="font-weight:600">${x.o&&x.o.v!=null?f(x.o.v):'Donnée absente'}${x.o?.s==='a_verifier'?' · à vérifier':''}</span>`).join('')}</div>
+          <p class="cap">Ordre de sélection, pas de classement · Source : synthèses finances locales ONDDL</p></div>
+        <div class="tbl"><table><caption>Montants qui composent l'indicateur (FCFA)</caption><thead><tr><th>Collectivité</th>${cols.map(c=>`<th class="n">${c[1]}</th>`).join('')}${S.cmpInd==='IND-08'?'<th class="n">Population 2023</th>':''}<th class="n">${IND[S.cmpInd].n}</th></tr></thead><tbody>
+          ${it.map((x,i)=>`<tr class="${i===0?'hl':''}"><td>${esc(x.t.n)}</td>${cols.map(c=>`<td class="n">${x.d&&x.o?.v!=null?nb(x.d[c[0]]):'<span class="muted">absente</span>'}</td>`).join('')}${S.cmpInd==='IND-08'?`<td class="n">${nb(x.t.p)}</td>`:''}<td class="n"><b>${x.o&&x.o.v!=null?f(x.o.v):'—'}</b></td></tr>`).join('')}
+        </tbody></table></div>
+        <div class="row"><button class="btn" type="button" id="c-csv">${ic('dl')}Exporter la comparaison (CSV)</button><button class="btn" type="button" id="c-link">${ic('copy')}Copier le récapitulatif</button></div>
+      </div>
+      <aside class="stack">
+        <div class="notice explain">${ic('info')}<div><strong>Ce que ce chiffre ne dit pas</strong>${S.cmpInd==='IND-08'?'Une dépense par habitant plus faible ne signifie pas une mauvaise gestion : elle dépend des compétences exercées et des projets de l’année.':S.cmpInd==='IND-05'?'Une part de transferts élevée reflète souvent une base fiscale étroite, pas une mauvaise gestion.':'Un taux plus faible peut venir de prévisions plus ambitieuses. Regardez aussi les montants.'}</div></div>
+        ${incompatible.length?`<div class="notice warn">${ic('alert')}<div><strong>Données incompatibles</strong>${incompatible.map(x=>`${esc(x.t.n)} : ${x.o?esc(NOTE(x.o.n))||'non calculable':'aucun compte '+S.cmpYear}`).join('<br>')}. Le comparateur n'utilise jamais une autre année à la place.</div></div>`:''}
+        <div class="card tight stack small"><strong>Définition</strong><span>${IND[S.cmpInd].def}</span></div>
+      </aside>
+    </div>
+  </div>`;
+}
+
+/* ----- annuaire (F08) */
+function vAnnuaire(){
+  const regs=['Toutes',...REGIONS];
+  let list=COMM.slice();
+  if(S.annReg!=='Toutes') list=list.filter(t=>t.r===S.annReg);
+  if(S.annQ) list=list.filter(t=>norm(t.n).includes(norm(S.annQ)));
+  list.sort((a,b)=>b.pi-a.pi||a.n.localeCompare(b.n,'fr'));
+  const M=D.maires||{}; const nVerif=COMM.filter(t=>M[t.id]?.nom).length;
+  const props=S.annProps;
+  const st=id=>{ const p=props.find(x=>x.id===id); return p?p:null; };
+  return `<div class="stack l">
+    <div class="row" style="justify-content:space-between;align-items:flex-end"><div class="stack"><h1>Annuaire des maires</h1><p class="muted" style="max-width:640px">Qui dirige la commune, depuis quand, et comment joindre la mairie. Un nom n'est publié qu'après vérification sur pièce officielle.</p></div>
+      <div class="kpi" style="padding:14px 18px"><span class="fig" style="font-size:26px">${nb(nVerif)} / ${nb(COMM.length)}</span><span class="cap">communes vérifiées dans l'annuaire</span></div></div>
+    <div class="notice info">${ic('info')}<div><strong>${nVerif?'Sources':'Données à collecter'}</strong>Les maires en fonction viennent de vie-publique (nominations vérifiées). ${nVerif?'':'Aucune identité n\'y est encore enregistrée pour ces communes. '}Parcours : proposition par la commune, vérification sur pièce par l'ADL, publication.</div></div>
+    <div class="row"><label class="field" style="flex:1;min-width:240px">Commune<input id="an-q" type="search" value="${esc(S.annQ)}" placeholder="Nom de la commune"></label>
+      <div class="row" role="group" aria-label="Région" style="align-self:flex-end">${regs.map(r=>`<button class="chip" type="button" data-areg="${r}" aria-pressed="${S.annReg===r}">${r}</button>`).join('')}</div></div>
+    <div class="stack">${list.slice(0,60).map(t=>{const p=st(t.id), m=M[t.id];return `<article class="card tight ann">
+      <span style="width:44px;height:44px;border-radius:999px;background:var(--surface-200);display:flex;align-items:center;justify-content:center;color:var(--ink-muted)">${ic('user')}</span>
+      <div><b>${m?.nom?esc(m.nom):p?esc(p.nom):'Identité à renseigner'}</b><div class="small muted">Maire de <button type="button" data-open="${t.id}" style="background:none;border:0;padding:0;color:var(--brand);font-weight:600;cursor:pointer;text-decoration:underline">${esc(t.n)}</button> · Dépt. ${esc(t.d)} ${t.pi?'· <span class="badge b-pilote">Pilote</span>':''}</div></div>
+      <div class="small"><b>Situation</b><br>${m?.nom?`${esc(m.titre||'En fonction')}${m.depuis?' depuis le '+new Date(m.depuis).toLocaleDateString('fr-FR'):''}`:p?`Proposée le ${p.date} · pièce : ${esc(p.piece)}`:'Pas encore collectée'}</div>
+      <div class="stack" style="align-items:flex-end;gap:6px">${m?.nom?badge('validee','Vérifiée'):p?badge('a_verifier','En vérification'):badge('absente','À renseigner')}<button class="btn sm" type="button" data-prop="${t.id}">Proposer une mise à jour</button></div>
+    </article>`;}).join('')}</div>
+  </div>`;
+}
+
+/* ----- documents (F06) */
+function docTable(docs){
+  return `<div class="tbl"><table><thead><tr><th>Titre</th><th>Producteur</th><th>Année</th><th>Type</th><th>Territoires</th><th>Conditions</th></tr></thead><tbody>${docs.map(d=>`<tr><td><b>${d.url?`<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.t)}</a>`:esc(d.t)}</b><div class="cap">${esc(d.f)}${d.pg?` · ${d.pg} pages`:''}</div></td><td class="small">${esc(d.p)}</td><td>${d.y||'<span class="muted small">Non datée</span>'}</td><td>${esc(d.ty)}</td><td class="small">${esc(d.z)}</td><td class="small muted">${d.c?esc(d.c):d.ty==='Jeu de données'?'Licence ouverte à confirmer':'À préciser par le producteur'}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function vDocuments(){
+  const all=[...D.datasets,...D.docs]; const ths=['Tous',...new Set(all.map(d=>d.th))];
+  const list=all.filter(d=>(S.docTh==='Tous'||d.th===S.docTh)&&(!S.docQ||norm(d.t+' '+d.p+' '+d.z).includes(norm(S.docQ))));
+  return `<div class="stack l">
+    <div class="stack"><h1>Documents et données</h1><p class="muted">Rapports, études et jeux de données, classés par thème, producteur et territoire. Chaque export porte sa citation.</p></div>
+    <div class="row"><label class="field" style="flex:1;min-width:240px">Rechercher<input id="doc-q" type="search" value="${esc(S.docQ)}" placeholder="Titre, producteur, territoire"></label>
+      <label class="field">Thème<select id="doc-th">${ths.map(t=>`<option ${t===S.docTh?'selected':''}>${t}</option>`).join('')}</select></label></div>
+    <p class="cap">${list.length} ressources</p>
+    ${docTable(list)}
+    <div class="card stack"><h3>Citer un jeu de données</h3><p class="mono">ONDDL, Observatoire national de la décentralisation et du développement local, données version ${D.meta.version}, ${new Date(D.meta.genere).toLocaleDateString('fr-FR')}.</p></div>
+  </div>`;
+}
+
+/* ============================================================= liaison des événements (vues publiques) */
+function bind(root){
+  app=root;
+  app.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openFiche(b.dataset.open));
+  app.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+  ['q-home','q-terr'].forEach(id=>{ if(app.querySelector('#'+id)) bindSearch(app,id); });
+  const on=(sel,ev,fn)=>{const e=app.querySelector(sel); if(e) e[ev]=fn;};
+  // territoires
+  on('#f-reg','onchange',e=>{S.terrReg=e.target.value;render();}); on('#f-type','onchange',e=>{S.terrType=e.target.value;render();}); on('#f-data','onchange',e=>{S.terrData=e.target.value;render();});
+  // fiche
+  app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{S.tab=b.dataset.tab;H.onglet&&H.onglet(S.tab);render();});
+  on('#a-cmp','onclick',()=>{ const t=TI[S.tid]; const peers=COMM.filter(x=>x.r===t.r&&x.id!==t.id&&hasData(x.id)&&x.p&&t.p).sort((a,b)=>Math.abs(a.p-t.p)-Math.abs(b.p-t.p)).slice(0,2).map(x=>x.id); go('comparer',{cmp:[t.id,...peers]}); });
+  on('#a-fiche','onclick',()=>{ const t=TI[S.tid]; const rows=[['code_territoire','territoire','indicateur','libelle','annee','valeur','unite','statut','source']];
+    ORDER.forEach(i=>{ const ys=O[t.id]?.[i]||{}; Object.keys(ys).sort().forEach(y=>{const o=ys[y]; rows.push([t.c,t.n,i,IND[i].n,y,o.v??'',IND[i].u,ST[o.s][0],SRC(o.src)]);}); });
+    csvDialog('Fiche '+t.n,rows,`ONDDL, fiche ${t.n} (${t.c}), version ${D.meta.version}`); });
+  on('#a-sig','onclick',()=>signal(TI[S.tid]));
+  on('#csv-fin','onclick',()=>{ const t=TI[S.tid]; const rows=[['annee','recettes_prevues','recettes_realisees','ressources_propres','transferts','depenses_prevues','depenses_executees','investissement_execute','statut']];
+    YEARS.forEach(y=>{const o=obs(t.id,'IND-02',y); const d=o?.d; rows.push([y,d?.rec_p??'',o?.v??'',o?.v!=null?d.prop_e:'',o?.v!=null?d.tr_e:'',d?.dep_p??'',o?.v!=null?d.dep_e:'',o?.v!=null?d.di_e:'',o?ST[o.s][0]:'Donnée absente']);});
+    csvDialog('Finances de '+t.n,rows,`ONDDL, finances locales ${t.n}, version ${D.meta.version}`); });
+  // carte
+  on('#m-ind','onchange',e=>{S.mapInd=e.target.value;render();}); on('#m-year','onchange',e=>{S.mapYear=+e.target.value;render();}); on('#m-lvl','onchange',e=>{S.mapLevel=e.target.value;S.mapSel=null;render();});
+  on('#m-clear','onclick',()=>{S.mapSel=null;render();});
+  app.querySelectorAll('[data-sel]').forEach(r=>r.onclick=()=>{S.mapSel=r.dataset.sel;render();});
+  const mb=app.querySelector('#mapbox');
+  if(mb){ const tip=mb.querySelector('#tip'); const m=mapSVG({ind:S.mapInd,year:S.mapYear,level:S.mapLevel});
+    mb.querySelectorAll('path.dep').forEach(p=>{ p.onclick=()=>{S.mapSel=p.dataset.k;render();};
+      p.onmousemove=e=>{ const x=m.vals[p.dataset.k]; const r=mb.getBoundingClientRect(); tip.hidden=false; tip.style.left=Math.min(e.clientX-r.left+12,r.width-250)+'px'; tip.style.top=(e.clientY-r.top+12)+'px';
+        tip.innerHTML=`<b>${esc(p.dataset.k)}</b><br>${x&&x.v!=null?IND[S.mapInd].f(x.v)+' · '+S.mapYear:'Donnée absente'}<br><span class="cap">${x?x.n+'/'+x.N+' communes · ':''}Synthèses ONDDL</span>`; };
+      p.onmouseleave=()=>tip.hidden=true; }); }
+  on('#m-csv','onclick',()=>{ const geo=S.mapLevel==='dep'?D.geoDep:D.geoReg; const rows=[['territoire','indicateur','annee','valeur','unite','communes_couvertes','communes_total']];
+    geo.forEach(g=>{ const ids=S.mapLevel==='dep'?(depCommunes[g.reg+'|'+g.dep]||[]):(regCommunes[Object.keys(regCommunes).find(r=>norm(r)===norm(g.nom))]||[]); const x=aggregate(ids,S.mapInd,S.mapYear); rows.push([g.dep||g.nom,S.mapInd,S.mapYear,x.v==null?'':Math.round(x.v*10)/10,IND[S.mapInd].u,x.n,x.N]); });
+    csvDialog('Carte '+IND[S.mapInd].n+' '+S.mapYear,rows,`ONDDL, ${IND[S.mapInd].n} ${S.mapYear}, version ${D.meta.version}`); });
+  // finances
+  on('#fy','onchange',e=>{S.mapYear=+e.target.value;render();});
+  // comparer
+  app.querySelectorAll('[data-ind]').forEach(b=>b.onclick=()=>{S.cmpInd=b.dataset.ind;render();});
+  app.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{ if(S.cmp.length<4){S.cmp.push(b.dataset.add);render();} });
+  app.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{S.cmp=S.cmp.filter(x=>x!==b.dataset.rm);render();});
+  on('#c-year','onchange',e=>{S.cmpYear=+e.target.value;render();});
+  if(app.querySelector('#q-cmp')){ bindSearch(app,'q-cmp'); const inp=app.querySelector('#q-cmp'); const box=inp.parentElement.querySelector('.sugg');
+    inp.addEventListener('input',()=>setTimeout(()=>box.querySelectorAll('button').forEach(b=>b.onclick=()=>{ const t=TI[b.dataset.id]; if(t.t!==TI[S.cmp[0]].t){toast('Choisissez une collectivité de même type');return;} if(!S.cmp.includes(t.id)&&S.cmp.length<4) S.cmp.push(t.id); render(); }),0)); }
+  on('#c-csv','onclick',()=>{ const rows=[['territoire','code','indicateur','annee','valeur','unite','statut']]; S.cmp.forEach(id=>{const o=obs(id,S.cmpInd,S.cmpYear); rows.push([TI[id].n,TI[id].c,S.cmpInd,S.cmpYear,o?.v??'',IND[S.cmpInd].u,o?ST[o.s][0]:'Donnée absente']);}); csvDialog('Comparaison',rows,`ONDDL, comparaison ${IND[S.cmpInd].n} ${S.cmpYear}, version ${D.meta.version}`); });
+  on('#c-link','onclick',()=>{ const txt=`${IND[S.cmpInd].n} ${S.cmpYear} — `+S.cmp.map(id=>{const o=obs(id,S.cmpInd,S.cmpYear);return TI[id].n+' : '+(o?.v!=null?IND[S.cmpInd].f(o.v):'donnée absente');}).join(' ; ')+' (source : ONDDL)'; copyText(txt); });
+  // annuaire
+  on('#an-q','oninput',e=>{S.annQ=e.target.value; clearTimeout(bind.h); bind.h=setTimeout(()=>{render(); setTimeout(()=>{const i=app.querySelector('#an-q'); if(i){i.focus(); i.setSelectionRange(i.value.length,i.value.length);}},0);},250);});
+  app.querySelectorAll('[data-areg]').forEach(b=>b.onclick=()=>{S.annReg=b.dataset.areg;render();});
+  app.querySelectorAll('[data-prop]').forEach(b=>b.onclick=()=>proposeMaire(TI[b.dataset.prop]));
+  // documents
+  on('#doc-q','oninput',e=>{S.docQ=e.target.value; clearTimeout(bind.h); bind.h=setTimeout(()=>{render(); setTimeout(()=>{const i=app.querySelector('#doc-q'); if(i){i.focus(); i.setSelectionRange(i.value.length,i.value.length);}},0);},250);});
+  on('#doc-th','onchange',e=>{S.docTh=e.target.value;render();});
+}
+
+/* ----- signalements et propositions : enregistrés dans l'atelier (espace gestion › Signalements) */
+async function envoyerSignalement(corps,ok){
+  try{ const r=await H.envoyer('/api/public/signalements',corps); $('#dlg').close(); ok(r); }
+  catch(e){ toast(e?.data?.statusMessage||e?.statusMessage||'Envoi impossible pour le moment, réessayez plus tard'); }
+}
+function signal(t){
+  const opts=ORDER.map(i=>`<option value="${i}">${i} · ${IND[i].n}</option>`).join('');
+  dialog('Signaler une erreur',`<p class="small muted">Le signalement est rattaché à la donnée. Vous recevrez un lien de suivi privé par courriel.</p>
+   <label class="field">Donnée concernée<select id="sg-i">${opts}</select></label>
+   <label class="field">Ce qui ne va pas<textarea id="sg-m" rows="3" required></textarea></label>
+   <label class="field">Votre courriel (facultatif, pour le suivi)<input id="sg-e" type="email"></label>
+   <button class="btn pri" type="button" id="sg-ok">Envoyer le signalement</button>`,b=>{ b.querySelector('#sg-ok').onclick=()=>{ const m=b.querySelector('#sg-m').value.trim(); if(!m){ toast('Décrivez l’erreur en une phrase'); return; } const i=b.querySelector('#sg-i').value;
+     envoyerSignalement({type:'erreur',collectivite:t.id,objet:`${t.n} · ${i} · ${IND[i].n}`,indicateur:i,message:m,courriel:b.querySelector('#sg-e').value.trim()||null},r=>toast(`Signalement ${r.numero} enregistré · pris en charge sous 5 jours ouvrés`)); }; });
+}
+function proposeMaire(t){
+  dialog('Proposer une mise à jour · '+t.n,`<p class="small muted">Réservé aux contributeurs de la commune. La proposition est vérifiée par l'ADL avant publication (sous 10 jours ouvrés).</p>
+   <label class="field">Prénom et nom du maire<input id="pm-n"></label>
+   <label class="field">Situation<select id="pm-s"><option>En fonction</option><option>Intérim</option><option>Délégation spéciale</option><option>Vacant</option></select></label>
+   <label class="field">Pièce justificative<select id="pm-p"><option>Procès-verbal d'installation du conseil</option><option>Arrêté de proclamation</option><option>Arrêté de délégation spéciale</option></select></label>
+   <label class="field">Votre courriel (facultatif, pour le suivi)<input id="pm-e" type="email"></label>
+   <button class="btn pri" type="button" id="pm-ok">Soumettre pour vérification</button>`,b=>{ b.querySelector('#pm-ok').onclick=()=>{ const n=b.querySelector('#pm-n').value.trim(); if(!n){toast('Indiquez le nom proposé');return;}
+     const piece=b.querySelector('#pm-p').value, sit=b.querySelector('#pm-s').value;
+     envoyerSignalement({type:'maire',collectivite:t.id,objet:`${t.n} · maire`,message:`${n} · ${sit} · pièce : ${piece}`,proposition:{nom:n,situation:sit,piece},courriel:b.querySelector('#pm-e').value.trim()||null},()=>{
+       S.annProps=S.annProps.filter(x=>x.id!==t.id); S.annProps.push({id:t.id,nom:n,piece,date:new Date().toLocaleDateString('fr-FR')});
+       toast('Proposition envoyée : statut « En vérification »'); render(); }); }; });
+}
+
+const VUES={home:vHome,territoires:vTerritoires,fiche:vFiche,carte:vCarte,finances:vFinances,comparer:vComparer,annuaire:vAnnuaire,documents:vDocuments};
+return {S,D,T,O,TI,IND,ST,ORDER,YREF,REGIONS,regCommunes,PILOTES,latest,coverage,hasData,vue:(v)=>(VUES[v]||vHome)(),bind,toast,dialog,ic,esc,nb,fcfa,pct,badge};
+}

@@ -1,0 +1,21 @@
+/* Compléments du front Nuxt à la feuille du POC (poc.css) : liens rendus par le routeur avec
+   l'apparence des boutons du POC, et quelques utilitaires de l'espace gestion. */
+nav.main a{display:inline-block;background:none;border:0;border-bottom:2px solid transparent;padding:10px 10px;font-weight:500;font-size:15px;color:var(--ink);text-decoration:none}
+nav.main a[aria-current="page"]{color:var(--brand);font-weight:700;border-bottom-color:var(--brand)}
+@media (max-width:900px){nav.main a{white-space:nowrap}}
+a.logo{text-decoration:none}
+.mode a{display:inline-flex;align-items:center;color:var(--on-chrome);padding:4px 12px;font-size:13px;min-height:30px;text-decoration:none}
+.mode a[aria-pressed="true"]{background:var(--on-chrome);color:var(--chrome);font-weight:700}
+.vue{display:contents}
+a.btn{text-decoration:none}
+a.chip{text-decoration:none;color:var(--ink)}
+td .badge{vertical-align:middle}
+.nowrap{white-space:nowrap}
+.err{color:var(--danger)}
+.pager{display:flex;gap:8px;align-items:center;justify-content:flex-end}
+form.inline{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.field small{font-weight:400;color:var(--ink-muted)}
+.chargement{padding:48px 0;color:var(--ink-muted)}
+.lot a{color:var(--brand);font-weight:600}
+/* Espace gestion : tableaux larges, la page prend presque toute la largeur de l'écran */
+.bo .wrap{max-width:1680px;padding-inline:clamp(16px,2.5vw,40px)}

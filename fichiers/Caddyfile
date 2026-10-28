@@ -1,0 +1,52 @@
+# Origine des fichiers statiques de l'Observatoire (placée derrière le CDN).
+# HTTPS est assuré par le proxy Coolify : Caddy écoute en HTTP sur :80.
+{
+	auto_https off
+	admin off
+}
+
+:80 {
+	encode zstd gzip
+
+	header {
+		Access-Control-Allow-Origin {$CORS_ORIGINS}
+		Access-Control-Allow-Methods "GET, HEAD, OPTIONS"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+
+
+	# Manifeste des instantanés : toujours revalidé (pointe vers la dernière génération)
+	@manifeste path /instantanes/manifest.json
+	header @manifeste Cache-Control "public, max-age=60, stale-if-error=604800"
+
+	# Instantanés : courte durée, mais servis périmés pendant une panne d'origine
+	@instantanes {
+		path /instantanes/*
+		not path /instantanes/manifest.json
+	}
+	header @instantanes Cache-Control "public, max-age=300, stale-while-revalidate=3600, stale-if-error=604800"
+
+	# Géographie versionnée (geo/2026.1/...) : immuable
+	@geo path /geo/*
+	header @geo Cache-Control "public, max-age=31536000, immutable"
+
+	# Dans un handle : sinon le « handle » final (404) passe avant « respond »
+	handle /health {
+		respond "ok" 200
+	}
+
+	handle_path /instantanes/* {
+		root * /srv/instantanes
+		file_server
+	}
+
+	handle_path /geo/* {
+		root * /srv/geo
+		file_server
+	}
+
+	handle {
+		respond "Not found" 404
+	}
+}

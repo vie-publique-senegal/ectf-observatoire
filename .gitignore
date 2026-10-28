@@ -1,0 +1,11 @@
+.env
+front/node_modules
+front/.nuxt
+front/.output
+__pycache__/
+.env.local
+.env.local.bak
+.env.coolify
+.env.prod
+.DS_Store
+front/.data

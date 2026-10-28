@@ -1,0 +1,85 @@
+{
+ "note": "Communes pilotes (cadrage §5.2). Rapprochées du référentiel par nom et région.",
+ "communes": [
+  {
+   "nom": "Kolda",
+   "region": "Kolda"
+  },
+  {
+   "nom": "Médina El Hadji",
+   "region": "Kolda"
+  },
+  {
+   "nom": "Coumbacara",
+   "region": "Kolda"
+  },
+  {
+   "nom": "Médina Yoro Foulah",
+   "region": "Kolda"
+  },
+  {
+   "nom": "Dinguiraye",
+   "region": "Kolda"
+  },
+  {
+   "nom": "Kéréwane",
+   "region": "Kolda"
+  },
+  {
+   "nom": "Bourouco",
+   "region": "Kolda"
+  },
+  {
+   "nom": "Ndorna",
+   "region": "Kolda"
+  },
+  {
+   "nom": "Bonconto",
+   "region": "Kolda"
+  },
+  {
+   "nom": "Diaobé-Kabendou",
+   "region": "Kolda"
+  },
+  {
+   "nom": "Bounkiling",
+   "region": "Sédhiou"
+  },
+  {
+   "nom": "Diattacounda",
+   "region": "Sédhiou"
+  },
+  {
+   "nom": "Simbandi Balante",
+   "region": "Sédhiou"
+  },
+  {
+   "nom": "Yarang Balante",
+   "region": "Sédhiou"
+  },
+  {
+   "nom": "Karantaba",
+   "region": "Sédhiou"
+  },
+  {
+   "nom": "Djirédji",
+   "region": "Sédhiou"
+  },
+  {
+   "nom": "Sédhiou",
+   "region": "Sédhiou"
+  },
+  {
+   "nom": "Djinaki",
+   "region": "Ziguinchor"
+  },
+  {
+   "nom": "Diégoune",
+   "region": "Ziguinchor"
+  },
+  {
+   "nom": "Coubalan",
+   "region": "Ziguinchor"
+  }
+ ]
+}
