@@ -115,6 +115,8 @@ services:
       FRONT_REVALIDATE_SECRET: ${FRONT_REVALIDATE_SECRET:?}
 
       EMAIL_FROM: ${EMAIL_FROM:-no-reply@observatoire.local}
+      # false tant que le SMTP n'est pas configuré : sinon /server/health est en erreur
+      EMAIL_VERIFY_SETUP: ${EMAIL_VERIFY_SETUP:-true}
       EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-sendmail}
       EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-}
       EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-587}
