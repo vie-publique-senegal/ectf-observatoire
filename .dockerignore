@@ -1,0 +1,4 @@
+# Contexte racine : utilisé seulement par fichiers/Dockerfile
+*
+!fichiers/Caddyfile
+!geo

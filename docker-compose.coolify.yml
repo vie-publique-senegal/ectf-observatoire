@@ -9,6 +9,10 @@
 #     réseaux, Traefik peut viser la mauvaise IP (erreurs 502/504).
 #     Aucun port n'est publié : postgres, redis et donnees restent injoignables
 #     depuis l'extérieur.
+#   - aucun montage de fichiers du dépôt : Coolify ne conserve pas le dépôt sur
+#     le serveur et crée des dossiers vides à la place. Le Caddyfile et geo/ sont
+#     intégrés à l'image « fichiers » (fichiers/Dockerfile) ; extensions Directus
+#     dans un volume nommé.
 #   - ancres YAML (x-restart, x-logging) développées : l'analyseur de Coolify
 #     réécrit le fichier, autant ne rien lui laisser interpréter.
 #   - ADMIN_TOKEN posé au premier démarrage de Directus : permet de lancer
@@ -66,8 +70,7 @@ services:
         condition: service_healthy
     volumes:
       - directus-uploads:/directus/uploads
-      - ./directus/extensions:/directus/extensions
-      - ./directus/snapshots:/directus/snapshots:ro
+      - directus-extensions:/directus/extensions
     environment:
       PUBLIC_URL: ${DIRECTUS_PUBLIC_URL:?}
       KEY: ${DIRECTUS_KEY:?}
@@ -191,7 +194,10 @@ services:
       start_period: 30s
 
   fichiers:
-    image: caddy:2-alpine
+    build:
+      context: .
+      dockerfile: fichiers/Dockerfile
+    image: onddl/observatoire-fichiers:${APP_VERSION:-latest}
     restart: unless-stopped
     logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
     expose:
@@ -199,9 +205,7 @@ services:
     environment:
       CORS_ORIGINS: ${STATIC_CORS_ORIGINS:-*}
     volumes:
-      - ./fichiers/Caddyfile:/etc/caddy/Caddyfile:ro
       - instantanes:/srv/instantanes:ro
-      - ./geo:/srv/geo:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/health || exit 1"]
       interval: 15s
@@ -233,5 +237,6 @@ volumes:
   postgres-data:
   redis-data:
   directus-uploads:
+  directus-extensions:
   instantanes:
   backups:
