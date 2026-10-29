@@ -2,7 +2,7 @@
 // Rend une vue publique du POC (gabarit HTML identique) et y branche ses événements.
 // `etat` : état de la vue tiré de l'URL (collectivité, onglet), appliqué avant le rendu.
 const props = defineProps<{ vue: string, etat?: Record<string, any> }>()
-const { pret, tick, erreur, app } = usePoc()
+const { pret, tick, erreur, app } = usePortail()
 const racine = ref<HTMLElement>()
 
 const html = computed(() => {

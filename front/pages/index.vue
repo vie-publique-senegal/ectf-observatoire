@@ -3,5 +3,5 @@ useHead({ title: 'Observatoire ONDDL' })
 </script>
 
 <template>
-  <PocVue vue="home" />
+  <PortailVue vue="home" />
 </template>

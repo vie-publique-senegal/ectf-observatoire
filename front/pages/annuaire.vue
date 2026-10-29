@@ -3,5 +3,5 @@ useHead({ title: 'Annuaire des maires · ONDDL' })
 </script>
 
 <template>
-  <PocVue vue="annuaire" />
+  <PortailVue vue="annuaire" />
 </template>

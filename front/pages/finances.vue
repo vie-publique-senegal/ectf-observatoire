@@ -3,5 +3,5 @@ useHead({ title: 'Finances locales · ONDDL' })
 </script>
 
 <template>
-  <PocVue vue="finances" />
+  <PortailVue vue="finances" />
 </template>

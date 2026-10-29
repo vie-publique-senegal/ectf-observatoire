@@ -1,5 +1,5 @@
-// Jeu de données au format du POC (window.ONDDL_DATA), construit à partir des données réelles :
-// les vues du site public sont celles du POC, seules les données changent.
+// Jeu de données du portail public (format window.ONDDL_DATA hérité du POC V1), construit à partir
+// des données réelles : les vues du portail sont celles du POC V1, seules les données changent.
 //   T  collectivités (référentiel)           O  observations par collectivité, indicateur et année
 //   SRC / NOTE  tables de chaînes indexées   geoDep / geoReg / mapH  fonds de carte du POC (geoBoundaries)
 //   docs / datasets  catalogue documentaire  meta  version des données
@@ -111,7 +111,7 @@ export async function documentsPublies() {
   }
 }
 
-export async function donneesPoc() {
+export async function donneesPortail() {
   const cfg = useRuntimeConfig()
   const manifeste = await lireDonnees<{ version: string, genere_le: string }>({ instantane: 'manifest.json' })
   const version = manifeste.donnees?.version ?? 'inconnue'

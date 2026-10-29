@@ -1,9 +1,9 @@
 
-// Vues publiques du POC V1 (poc-ectf, js1.js), reprises à l'identique : mêmes gabarits HTML,
+// Vues du portail public, reprises à l'identique du POC V1 (poc-ectf, js1.js) : mêmes gabarits HTML,
 // mêmes classes, mêmes textes. Seules changent la source des données (D, construit par
-// /api/public/poc à partir des données publiées) et la navigation (routes Nuxt).
-// H : { aller(vue), rendre(), envoyer(chemin, corps) } fourni par le composable usePoc().
-export function creerPoc(D, H){
+// /api/public/portail à partir des données publiées) et la navigation (routes Nuxt).
+// H : { aller(vue), rendre(), envoyer(chemin, corps) } fourni par le composable usePortail().
+export function creerPortail(D, H){
 const $=s=>document.querySelector(s);
 let app=null;
 const YEARS=D.meta.annees;
@@ -77,7 +77,7 @@ function coverage(tid){let n=0; ORDER.forEach(i=>{ if(latest(tid,i)) n++; }); re
 const YREF=(()=>{ const n={}; Object.values(O).forEach(o=>{ const s=o['IND-02']; if(s) Object.keys(s).forEach(k=>{ if(s[k].v!=null) n[k]=(n[k]||0)+1; }); });
   const max=Math.max(0,...Object.values(n)); const ok=Object.keys(n).filter(k=>n[k]>=max/2).map(Number); return ok.length?Math.max(...ok):YEARS[YEARS.length-1]; })();
 const S={mode:'pub',view:'home',tid:null,tab:'synthese',cmp:[],cmpInd:'IND-06',cmpYear:YREF,mapInd:'IND-06',mapYear:YREF,mapLevel:'dep',mapSel:null,
-  terrQ:'',terrReg:'Toutes',terrType:'commune',terrData:'tous',docQ:'',docTh:'Tous',annQ:'',annReg:'Toutes',
+  terrQ:'',terrReg:'Toutes',terrType:'commune',terrData:'tous',docQ:'',docTh:'Tous',annQ:'',annReg:'Toutes',annTri:'commune',annMax:60,
   annProps:[]};
 const PILOTES=T.filter(t=>t.pi);
 if(PILOTES.length) S.terrReg=PILOTES[0].r;
@@ -481,8 +481,13 @@ function vAnnuaire(){
   let list=COMM.slice();
   if(S.annReg!=='Toutes') list=list.filter(t=>t.r===S.annReg);
   if(S.annQ) list=list.filter(t=>norm(t.n).includes(norm(S.annQ)));
-  list.sort((a,b)=>b.pi-a.pi||a.n.localeCompare(b.n,'fr'));
   const M=D.maires||{}; const nVerif=COMM.filter(t=>M[t.id]?.nom).length;
+  const alpha=(a,b)=>a.n.localeCompare(b.n,'fr',{sensitivity:'base'});
+  // Tri : commune A→Z (défaut), maire A→Z (identités non renseignées en fin de liste), pilotes d'abord
+  const TRIS={commune:alpha,
+    maire:(a,b)=>{const x=M[a.id]?.nom, y=M[b.id]?.nom; return (!x)-(!y)||(x&&y?x.localeCompare(y,'fr',{sensitivity:'base'}):0)||alpha(a,b);},
+    pilotes:(a,b)=>b.pi-a.pi||alpha(a,b)};
+  list.sort(TRIS[S.annTri]||alpha);
   const props=S.annProps;
   const st=id=>{ const p=props.find(x=>x.id===id); return p?p:null; };
   return `<div class="stack l">
@@ -490,13 +495,16 @@ function vAnnuaire(){
       <div class="kpi" style="padding:14px 18px"><span class="fig" style="font-size:26px">${nb(nVerif)} / ${nb(COMM.length)}</span><span class="cap">communes vérifiées dans l'annuaire</span></div></div>
     <div class="notice info">${ic('info')}<div><strong>${nVerif?'Sources':'Données à collecter'}</strong>Les maires en fonction viennent de vie-publique (nominations vérifiées). ${nVerif?'':'Aucune identité n\'y est encore enregistrée pour ces communes. '}Parcours : proposition par la commune, vérification sur pièce par l'ADL, publication.</div></div>
     <div class="row"><label class="field" style="flex:1;min-width:240px">Commune<input id="an-q" type="search" value="${esc(S.annQ)}" placeholder="Nom de la commune"></label>
+      <label class="field" style="min-width:200px">Trier par<select id="an-tri">${[['commune','Commune (A → Z)'],['maire','Maire (A → Z)'],['pilotes',"Communes pilotes d'abord"]].map(([v,l])=>`<option value="${v}"${S.annTri===v?' selected':''}>${l}</option>`).join('')}</select></label>
       <div class="row" role="group" aria-label="Région" style="align-self:flex-end">${regs.map(r=>`<button class="chip" type="button" data-areg="${r}" aria-pressed="${S.annReg===r}">${r}</button>`).join('')}</div></div>
-    <div class="stack">${list.slice(0,60).map(t=>{const p=st(t.id), m=M[t.id];return `<article class="card tight ann">
+    <p class="small muted">${nb(list.length)} commune${list.length>1?'s':''}${list.length>S.annMax?` · ${nb(S.annMax)} affichées`:''}</p>
+    <div class="stack">${list.slice(0,S.annMax).map(t=>{const p=st(t.id), m=M[t.id];return `<article class="card tight ann">
       <span style="width:44px;height:44px;border-radius:999px;background:var(--surface-200);display:flex;align-items:center;justify-content:center;color:var(--ink-muted)">${ic('user')}</span>
       <div><b>${m?.nom?esc(m.nom):p?esc(p.nom):'Identité à renseigner'}</b><div class="small muted">Maire de <button type="button" data-open="${t.id}" style="background:none;border:0;padding:0;color:var(--brand);font-weight:600;cursor:pointer;text-decoration:underline">${esc(t.n)}</button> · Dépt. ${esc(t.d)} ${t.pi?'· <span class="badge b-pilote">Pilote</span>':''}</div></div>
       <div class="small"><b>Situation</b><br>${m?.nom?`${esc(m.titre||'En fonction')}${m.depuis?' depuis le '+new Date(m.depuis).toLocaleDateString('fr-FR'):''}`:p?`Proposée le ${p.date} · pièce : ${esc(p.piece)}`:'Pas encore collectée'}</div>
       <div class="stack" style="align-items:flex-end;gap:6px">${m?.nom?badge('validee','Vérifiée'):p?badge('a_verifier','En vérification'):badge('absente','À renseigner')}<button class="btn sm" type="button" data-prop="${t.id}">Proposer une mise à jour</button></div>
     </article>`;}).join('')}</div>
+    ${list.length>S.annMax?`<div class="row" style="justify-content:center"><button class="btn" type="button" id="an-plus">Afficher ${nb(Math.min(60,list.length-S.annMax))} de plus</button></div>`:''}
   </div>`;
 }
 
@@ -561,8 +569,10 @@ function bind(root){
   on('#c-csv','onclick',()=>{ const rows=[['territoire','code','indicateur','annee','valeur','unite','statut']]; S.cmp.forEach(id=>{const o=obs(id,S.cmpInd,S.cmpYear); rows.push([TI[id].n,TI[id].c,S.cmpInd,S.cmpYear,o?.v??'',IND[S.cmpInd].u,o?ST[o.s][0]:'Donnée absente']);}); csvDialog('Comparaison',rows,`ONDDL, comparaison ${IND[S.cmpInd].n} ${S.cmpYear}, version ${D.meta.version}`); });
   on('#c-link','onclick',()=>{ const txt=`${IND[S.cmpInd].n} ${S.cmpYear} — `+S.cmp.map(id=>{const o=obs(id,S.cmpInd,S.cmpYear);return TI[id].n+' : '+(o?.v!=null?IND[S.cmpInd].f(o.v):'donnée absente');}).join(' ; ')+' (source : ONDDL)'; copyText(txt); });
   // annuaire
-  on('#an-q','oninput',e=>{S.annQ=e.target.value; clearTimeout(bind.h); bind.h=setTimeout(()=>{render(); setTimeout(()=>{const i=app.querySelector('#an-q'); if(i){i.focus(); i.setSelectionRange(i.value.length,i.value.length);}},0);},250);});
-  app.querySelectorAll('[data-areg]').forEach(b=>b.onclick=()=>{S.annReg=b.dataset.areg;render();});
+  on('#an-tri','onchange',e=>{S.annTri=e.target.value;S.annMax=60;render();});
+  on('#an-plus','onclick',()=>{S.annMax+=60;render();});
+  on('#an-q','oninput',e=>{S.annQ=e.target.value;S.annMax=60; clearTimeout(bind.h); bind.h=setTimeout(()=>{render(); setTimeout(()=>{const i=app.querySelector('#an-q'); if(i){i.focus(); i.setSelectionRange(i.value.length,i.value.length);}},0);},250);});
+  app.querySelectorAll('[data-areg]').forEach(b=>b.onclick=()=>{S.annReg=b.dataset.areg;S.annMax=60;render();});
   app.querySelectorAll('[data-prop]').forEach(b=>b.onclick=()=>proposeMaire(TI[b.dataset.prop]));
   // documents
   on('#doc-q','oninput',e=>{S.docQ=e.target.value; clearTimeout(bind.h); bind.h=setTimeout(()=>{render(); setTimeout(()=>{const i=app.querySelector('#doc-q'); if(i){i.focus(); i.setSelectionRange(i.value.length,i.value.length);}},0);},250);});

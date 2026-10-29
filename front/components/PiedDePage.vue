@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Pied de page, boîte de dialogue et message bref du POC (#dlg, #toast), utilisés par les vues.
-const { pret, app } = usePoc()
+const { pret, app } = usePortail()
 const version = computed(() => {
   if (!pret.value) return ''
   const m = app().D.meta

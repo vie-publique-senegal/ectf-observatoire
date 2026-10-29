@@ -1,11 +1,11 @@
-// Front de l'Observatoire : site public (vues du POC V1 sur les données publiées) et espace de
+// Front de l'Observatoire : portail public (vues reprises du POC V1, sur les données publiées) et espace de
 // gestion (/gestion, comptes de l'atelier). Rendu dans le navigateur, comme le POC : le jeu de
-// données /api/public/poc est chargé une fois par session.
+// données /api/public/portail est chargé une fois par session.
 // Les clés runtimeConfig sont alimentées par les variables NUXT_* du docker-compose.
 export default defineNuxtConfig({
   compatibilityDate: '2024-11-01',
   ssr: false,
-  css: ['~/assets/css/poc.css', '~/assets/css/complements.css'],
+  css: ['~/assets/css/portail.css', '~/assets/css/complements.css'],
   app: {
     head: {
       htmlAttrs: { lang: 'fr' },

@@ -1,8 +1,8 @@
-// Site public : une seule instance des vues du POC (utils/poc.js) pour toute la session,
-// créée au premier chargement du jeu de données /api/public/poc. Le site est rendu côté
+// Portail public : une seule instance des vues du portail (utils/portail.js) pour toute la session,
+// créée au premier chargement du jeu de données /api/public/portail. Le site est rendu côté
 // navigateur, comme le POC (ssr: false dans nuxt.config.ts).
 import type { Router } from 'vue-router'
-import { creerPoc } from '~/utils/poc.js'
+import { creerPortail } from '~/utils/portail.js'
 
 let instance: any = null
 let chargement: Promise<void> | null = null
@@ -30,11 +30,11 @@ const H = {
   }
 }
 
-export function usePoc() {
+export function usePortail() {
   routeur ??= useRouter()
   if (!instance && !chargement && import.meta.client) {
-    chargement = $fetch<any>('/api/public/poc')
-      .then((D) => { instance = creerPoc(D, H); pret.value = true })
+    chargement = $fetch<any>('/api/public/portail')
+      .then((D) => { instance = creerPortail(D, H); pret.value = true })
       .catch((e) => { erreur.value = e?.data?.statusMessage || e?.message || 'Données indisponibles'; chargement = null })
   }
   return { pret, tick, erreur, app: () => instance }

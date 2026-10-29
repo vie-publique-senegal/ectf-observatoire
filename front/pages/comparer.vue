@@ -3,5 +3,5 @@ useHead({ title: 'Comparer des collectivités · ONDDL' })
 </script>
 
 <template>
-  <PocVue vue="comparer" />
+  <PortailVue vue="comparer" />
 </template>

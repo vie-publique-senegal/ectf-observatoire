@@ -4,7 +4,7 @@
 definePageMeta({ layout: 'gestion', middleware: 'gestion' })
 useHead({ title: 'Tableau de bord · Espace gestion ONDDL' })
 const { api, tout } = useGestion()
-const { pret, app } = usePoc()
+const { pret, app } = usePortail()
 const erreur = ref('')
 const imports = ref<any[]>([])
 const alertes = ref({ ouvertes: 0, parRegion: {} as Record<string, number> })

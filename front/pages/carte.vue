@@ -3,5 +3,5 @@ useHead({ title: 'Carte et tableau · ONDDL' })
 </script>
 
 <template>
-  <PocVue vue="carte" />
+  <PortailVue vue="carte" />
 </template>
