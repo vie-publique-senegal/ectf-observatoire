@@ -11,7 +11,9 @@ const env = useRuntimeConfig().public.environnement
       <span>{{ env === 'production' ? 'Données publiées par l’Observatoire, validées avant publication' : 'Version de test sur les fichiers réels de l’ONDDL · valeurs non publiées officiellement' }}</span>
       <span class="sp" />
       <ClientOnly><Charte /></ClientOnly>
-      <div class="mode" role="group" aria-label="Espace">
+      <!-- Bascule « Site public | Espace gestion » masquée : l'espace gestion s'ouvre par /gestion,
+           le logo de l'espace gestion ramène au site public. -->
+      <div v-if="false" class="mode" role="group" aria-label="Espace">
         <NuxtLink to="/" :aria-pressed="espace === 'pub'">Site public</NuxtLink>
         <NuxtLink to="/gestion" :aria-pressed="espace === 'bo'">Espace gestion</NuxtLink>
       </div>
