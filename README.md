@@ -1,4 +1,4 @@
-# Instance Observatoire (ONDDL) – déploiement
+# Instance Observatoire (ECTF) – déploiement
 
 Pile Docker Compose de l'instance Observatoire, conforme au plan de mise en place :
 l'atelier valide les données, vie-publique les conserve et les sert, l'Observatoire
@@ -73,7 +73,7 @@ Autres commandes : `make logs s=front`, `make instantanes`, `make bascule` / `ma
 
 ## 2. Déploiement dans Coolify
 
-> **Guide détaillé : [DEPLOIEMENT-COOLIFY.md](DEPLOIEMENT-COOLIFY.md)** — utilise `docker-compose.coolify.yml` et les variables pré-générées de `.env.coolify`.
+> **Procédure complète, étape par étape : [DEPLOIEMENT-COOLIFY.md](DEPLOIEMENT-COOLIFY.md)** — elle remplace les sections 2 à 6 ci-dessous (`docker-compose.coolify.yml`, variables pré-générées de `.env.coolify`).
 
 1. Pousser ce dossier dans un dépôt Git (GitHub/GitLab).
 2. Coolify → Projet → **New Resource** → *Public/Private Repository* → build pack **Docker Compose**, fichier `docker-compose.yml`.

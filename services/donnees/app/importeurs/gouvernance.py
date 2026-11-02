@@ -21,7 +21,7 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass
 
-from .commun import Rattacheur, Resolveur, Resultat, lire_classeur, lire_montant, nombre_propre, norm_libre, slug
+from .commun import Rattacheur, Resolveur, Resultat, lire_classeur, lire_montant, nombre_propre, norm_libre, renvois_vides, slug
 
 # Groupes d'indicateurs : (groupe, libellé, [(clé, motif du sous-indicateur, motif du contexte ou None)],
 # motif de la ligne « total » du fichier, utilisée comme contrôle et non stockée).
@@ -174,6 +174,9 @@ def lire(contenu: bytes, region_id: int, resolveur: Resolveur, edition: str | No
     if not edition:
         raise ValueError("source_edition requise : elle entre dans la clé des lignes de gouvernance.")
     classeur = lire_classeur(contenu, max_lignes=250)
+    # Zéros des feuilles annuelles qui ne font que recopier une case vide : non renseignés
+    vides = renvois_vides(contenu, lambda t: bool(re.search(r"(20\d\d)\s*$", t.strip())) and " gl" in f" {norm_libre(t)}")
+    renvois_ignores: dict[str, int] = defaultdict(int)
     res = Resultat()
     rattacher = Rattacheur(res, resolveur, region_id)
     inconnus: dict[str, list] = {}
@@ -219,6 +222,9 @@ def lire(contenu: bytes, region_id: int, resolveur: Resolveur, edition: str | No
                 continue
             for (entite, an), col in colonnes.items():
                 uk = f"{entite}|{an}|{slug(edition)}"
+                if (feuille, numero - 1, col) in vides:
+                    renvois_ignores[feuille] += 1
+                    continue
                 v = valeur(r[col] if col < len(r) else None, cle or f"total {groupe}", feuille, numero, uk)
                 if v is None:
                     continue
@@ -287,7 +293,8 @@ def lire(contenu: bytes, region_id: int, resolveur: Resolveur, edition: str | No
         lu = lire_lignes(lignes, entete + 1, colonnes, nom)
         for (e, a), (valeurs, totaux) in lu.items():
             ajouter(e, a, valeurs, totaux, nom)
-        res.feuilles.append({"feuille": nom, "statut": "lue", "colonnes": len(colonnes), "avec_valeurs": len(lu)})
+        res.feuilles.append({"feuille": nom, "statut": "lue", "colonnes": len(colonnes), "avec_valeurs": len(lu),
+                             "renvois_vides_ignores": renvois_ignores.get(nom, 0)})
 
     rattacher.conclure()
     for (entite, an, gardee, ecartee), ecarts in divergences.items():

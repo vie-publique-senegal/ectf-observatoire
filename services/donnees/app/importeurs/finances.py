@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 import openpyxl
 
-from .commun import Rattacheur, Resolveur, Resultat, lire_montant, norm_libre
+from .commun import Rattacheur, Resolveur, Resultat, lire_montant, norm_libre, renvois_vides
 
 SECTIONS = {
     "recettes fonctionnement": ("fonctionnement", "recettes"),
@@ -87,6 +87,8 @@ def _annees_colonnes(entete) -> dict[int, int]:
 
 def lire(contenu: bytes, region_id: int, resolveur: Resolveur, edition: str | None = None, **_) -> Resultat:
     wb = openpyxl.load_workbook(io.BytesIO(contenu), read_only=True, data_only=True)
+    # Zéros des feuilles annuelles qui ne font que recopier une case vide : non renseignés
+    vides = renvois_vides(contenu, lambda t: bool(re.search(r"(20\d\d)\s*$", t.strip())) and " fl" in f" {norm_libre(t)}")
     res = Resultat()
     textes_par_feuille: dict[str, int] = defaultdict(int)
     non_renseignes: dict[str, int] = defaultdict(int)
@@ -178,8 +180,9 @@ def lire(contenu: bytes, region_id: int, resolveur: Resolveur, edition: str | No
                 n = nature(r[0], section)
                 if not n:
                     continue
-                prevu = montant(r[col] if col < len(r) else None, nom.strip(), numero)
-                realise = montant(r[col + 1] if col + 1 < len(r) else None, nom.strip(), numero)
+                cellule = lambda c: None if c >= len(r) or (nom.strip(), numero - 1, c) in vides else r[c]
+                prevu = montant(cellule(col), nom.strip(), numero)
+                realise = montant(cellule(col + 1), nom.strip(), numero)
                 if not prevu and not realise:
                     continue
                 ajouter(Ligne(entite, an, *section, n[0], n[1], prevu, realise, nom.strip(), numero), prioritaire=False)

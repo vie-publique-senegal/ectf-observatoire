@@ -73,6 +73,54 @@ def lire_classeur(contenu: bytes, max_lignes: int | None = None) -> list[tuple[s
     return [(nom, [list(r) for r in wb[nom].iter_rows(max_row=max_lignes, values_only=True)]) for nom in wb.sheetnames]
 
 
+# ='MEDINA CHERIF'!J111, =+Feuil1!$C$4 : une cellule qui ne fait que recopier une autre feuille
+RENVOI = re.compile(r"^=\+?(?:'((?:[^']|'')+)'|([^'!\s]+))!\$?([A-Z]{1,3})\$?(\d+)$")
+
+
+def renvois_vides(contenu: bytes, feuille_retenue=None) -> set[tuple[str, int, int]]:
+    """Cellules qui ne font que renvoyer à une case VIDE d'une autre feuille.
+
+    Les feuilles annuelles des gabarits ARD (« KOLDA GL 2025 ») recopient la feuille de chaque
+    collectivité par des formules (='MEDINA CHERIF'!J111). Quand la case d'origine est vide,
+    Excel affiche 0 : ce zéro n'est pas une donnée et doit être lu comme « non renseigné ».
+    Renvoie {(nom de feuille sans espaces de bord, indice de ligne dans lire_classeur, indice de colonne)}, 0-based,
+    pour les seules cellules dont la valeur calculée est bien 0. `feuille_retenue(nom)` limite
+    l'analyse à certaines feuilles. Un .xlsb ne conserve pas ses formules lisibles : ensemble vide.
+    """
+    try:
+        if "xl/workbook.bin" in zipfile.ZipFile(io.BytesIO(contenu)).namelist():
+            return set()
+    except zipfile.BadZipFile:
+        return set()
+    import openpyxl
+    formules = openpyxl.load_workbook(io.BytesIO(contenu), data_only=False)
+    valeurs = openpyxl.load_workbook(io.BytesIO(contenu), data_only=True)
+    lecture = openpyxl.load_workbook(io.BytesIO(contenu), read_only=True)   # même origine que lire_classeur
+    vides: set[tuple[str, int, int]] = set()
+    for ws in formules.worksheets:
+        if feuille_retenue and not feuille_retenue(ws.title):
+            continue
+        origine = lecture[ws.title].min_row or 1
+        for ligne in ws.iter_rows():
+            for c in ligne:
+                v = c.value
+                if not isinstance(v, str) or not v.startswith("="):
+                    continue
+                m = RENVOI.match(v.strip())
+                if not m:
+                    continue
+                source = (m.group(1) or m.group(2)).replace("''", "'")
+                if source not in formules.sheetnames:
+                    continue
+                cible = formules[source][f"{m.group(3)}{m.group(4)}"].value
+                if cible is not None and not (isinstance(cible, str) and not cible.strip()):
+                    continue
+                if valeurs[ws.title][c.coordinate].value not in (0, 0.0):
+                    continue
+                vides.add((ws.title.strip(), c.row - origine, c.column - 1))
+    return vides
+
+
 # Mentions qui signifient « pas de donnée » (non disponible, non informé, en cours…)
 NON_RENSEIGNE = re.compile(r"^(nd|n d|ni|n i|nc|na|n a|nsp|x|neant|non disponible|non renseigne|non maitrise|en cours?|pas de donnees?)$")
 # « 6 VILLAGES », « 5 quartiers » : un effectif suivi de son unité
