@@ -33,15 +33,18 @@ export default defineNuxtConfig({
       atelierAdminUrl: '',
       dataUrl: '',
       sentryDsn: '',
-      environnement: 'production'
+      environnement: 'production',
+      // Éditeur du site (page À propos, pied de page) : NUXT_PUBLIC_ADL_*
+      adlAdresse: 'VDN, Dakar (Sénégal)',
+      adlCourriel: '',
+      adlTelephone: '',
+      adlSite: ''
     }
   },
   routeRules: {
     '/api/**': { cache: false },
     // Anciennes adresses du premier front
     '/collectivites': { redirect: '/territoires' },
-    '/collectivites/**': { redirect: '/territoires' },
-    '/indicateurs': { redirect: '/carte' },
-    '/indicateurs/**': { redirect: '/carte' }
+    '/collectivites/**': { redirect: '/territoires' }
   }
 })

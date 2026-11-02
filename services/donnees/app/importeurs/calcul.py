@@ -1,4 +1,4 @@
-"""Calcul des indicateurs financiers (IND-02 à IND-08) à partir des lignes de finances validées.
+"""Calcul des indicateurs financiers (IND-02 à IND-08, IND-13 à IND-17) à partir des lignes de finances validées.
 
 Le résultat est un classeur au gabarit indicateurs (feuille « Valeurs ») plus une feuille
 « Calcul » qui détaille, pour chaque collectivité et chaque année, les grandeurs utilisées et
@@ -112,6 +112,20 @@ def calculer(lignes: list[dict], populations: dict[int, list[dict]], entites: di
                     f"{fcfa(di_e)} FCFA / population {pop['year']}{source} {fcfa(pop['population'])} hab.")
         elif "IND-08" in codes:
             ligne_detail["motif"] = "IND-08 non calculé : population de référence absente"
+
+        # Ratios de structure (étude de faisabilité ONDDL 2014, annexe 7)
+        rep_f = _chap(groupe, "fonctionnement", "recettes", {"12"}, "amount_executed")[0]
+        rrf = rf_e - rep_f                                   # recettes réelles de fonctionnement
+        if a1 and rrf > 0 and (a4 or di_e):
+            ajouter("IND-13", 100 * di_e / rrf, f"{fcfa(di_e)} investis / {fcfa(rrf)} de recettes réelles de fonctionnement (hors reports).")
+        if dep_e > 0 and (a3 or a4):
+            ajouter("IND-14", 100 * di_e / dep_e, f"{fcfa(di_e)} d’investissement / {fcfa(dep_e)} de dépenses exécutées.")
+            ajouter("IND-15", 100 * df_e / dep_e, f"{fcfa(df_e)} de fonctionnement / {fcfa(dep_e)} de dépenses exécutées.")
+        if rec_e > 0 and a_fdd:
+            ajouter("IND-16", 100 * fdd / rec_e, f"FDD (chap. 75) {fcfa(fdd)} / {fcfa(rec_e)} de recettes réalisées.")
+        if rec_e > 0 and a_propres:
+            ajouter("IND-17", 100 * propres / rec_e, f"Ressources propres (chap. 70 à 74) {fcfa(propres)} / {fcfa(rec_e)} de recettes réalisées.")
+        ligne_detail.update(recettes_reelles_fonctionnement=rrf, depenses_fonctionnement=df_e)
         detail.append(ligne_detail)
     return valeurs, detail
 
@@ -135,7 +149,7 @@ def classeur(valeurs: list[dict], detail: list[dict] | None = None, region: str 
         wd = wb.create_sheet("Calcul")
         cles = ["collectivite", "identifiant", "annee", "lignes", "recettes_realisees", "recettes_prevues", "reports_deduits",
                 "ressources_propres", "fdd", "fect", "depenses_executees", "credits", "investissement_execute",
-                "population", "annee_population", "motif"]
+                "recettes_reelles_fonctionnement", "depenses_fonctionnement", "population", "annee_population", "motif"]
         wd.append(cles)
         for c in wd[1]:
             c.font = Font(bold=True)

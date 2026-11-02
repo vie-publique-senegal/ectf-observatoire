@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Gabarit du site public, repris du POC : bande, en-tête institutionnel, navigation, pied de page.
-const NAV_PUB: [string, string][] = [['home', 'Accueil'], ['territoires', 'Territoires'], ['carte', 'Carte'], ['finances', 'Finances'], ['comparer', 'Comparer'], ['annuaire', 'Annuaire des maires'], ['documents', 'Documents']]
+const NAV_PUB: [string, string][] = [['home', 'Accueil'], ['territoires', 'Territoires'], ['carte', 'Carte'], ['finances', 'Finances'], ['comparer', 'Comparer'], ['annuaire', 'Annuaire des maires'], ['indicateurs', 'Indicateurs'], ['documents', 'Documents']]
 const route = useRoute()
-const courant = computed(() => (route.path === '/' ? 'home' : route.path.split('/')[1]))
+const courant = computed(() => (route.path === '/' ? 'home' : route.path.split('/')[1].replace('a-propos', 'apropos')))
 </script>
 
 <template>

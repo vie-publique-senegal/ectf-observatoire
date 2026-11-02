@@ -42,7 +42,7 @@ const envoyerCatalogue = () => faire(async () => {
     <div class="grid g2">
       <div class="card stack">
         <h3>Calculer les indicateurs financiers</h3>
-        <p class="small muted">IND-02 à IND-08, à partir des finances validées de la région. Seules les années dont toutes les lignes sont validées sont calculées.</p>
+        <p class="small muted">IND-02 à IND-08 et IND-13 à IND-17, à partir des finances validées de la région. Seules les années dont toutes les lignes sont validées sont calculées.</p>
         <div class="row" style="align-items:flex-end">
           <label class="field">Région<select v-model="region"><option value="" disabled>Choisir…</option><option v-for="r in regions" :key="r.id" :value="r.id">{{ r.name_current }}</option></select></label>
           <button class="btn pri" type="button" :disabled="occupe || !region" @click="calculer"><Icone nom="calcul" />Calculer</button>

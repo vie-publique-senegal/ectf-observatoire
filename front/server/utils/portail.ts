@@ -111,6 +111,33 @@ export async function documentsPublies() {
   }
 }
 
+/** Fiches descriptives des indicateurs validés (question, enjeux, facteurs, grille de lecture), lues dans
+ *  l'atelier : vie-publique (obs_indicators) ne porte que la définition et les limites. */
+export async function fichesIndicateurs(): Promise<Record<string, any>> {
+  const cfg = useRuntimeConfig()
+  try {
+    const r = await $fetch<{ data: any[] }>(`${cfg.atelierUrl}/items/atelier_indicateurs`, {
+      headers: { Authorization: `Bearer ${cfg.atelierToken}` }, timeout: 5000,
+      query: { 'filter[etat][_eq]': 'valide', limit: -1, sort: 'code',
+        fields: 'code,label,theme,unit,mode,formule,limites,source_visee,periodicity,aggregation,value_type,categories,axe,type_indicateur,question,enjeux,facteurs_influence,grille_lecture' }
+    })
+    return Object.fromEntries(r.data.map((i) => [i.code, i]))
+  } catch (e: any) {
+    console.error('fiches des indicateurs indisponibles :', e?.message)
+    return {}
+  }
+}
+
+/** Ratios de structure (IND-13 à IND-17) d'un exercice, à partir des grandeurs publiées : affichés tant que
+ *  les valeurs calculées par l'ONDDL ne sont pas publiées dans vie-publique (elles les remplacent ensuite). */
+export function ratiosStructure(d: Record<string, number>) {
+  const p = (n: number, q: number) => (q > 0 ? r1(100 * n / q) : null)
+  return {
+    'IND-13': p(d.di_e, d.rf_e), 'IND-14': p(d.di_e, d.dep_e), 'IND-15': p(d.df_e, d.dep_e),
+    'IND-16': d.fdd ? p(d.fdd, d.rec_e) : null, 'IND-17': d.prop_e ? p(d.prop_e, d.rec_e) : null
+  } as Record<string, number | null>
+}
+
 export async function donneesPortail() {
   const cfg = useRuntimeConfig()
   const manifeste = await lireDonnees<{ version: string, genere_le: string }>({ instantane: 'manifest.json' })
@@ -172,6 +199,9 @@ export async function donneesPortail() {
         continue
       }
       poser('IND-02', y, { v: g.d.rec_e, s: 'validee', src, d: g.d })
+      for (const [code, v] of Object.entries(ratiosStructure(g.d))) {
+        if (v != null) poser(code, y, { v, s: 'validee', src })
+      }
     }
 
     // Écart anormal entre exercices (même règle que le contrôle ECART_ANORMAL de l'import) : la valeur
@@ -209,7 +239,7 @@ export async function donneesPortail() {
     // Les indicateurs d'un exercice à vérifier héritent du statut
     for (const [y, x] of Object.entries(o['IND-02'] ?? {})) {
       if (x.s !== 'a_verifier') continue
-      for (const c of ['IND-03', 'IND-04', 'IND-05', 'IND-06', 'IND-07', 'IND-08']) {
+      for (const c of ['IND-03', 'IND-04', 'IND-05', 'IND-06', 'IND-07', 'IND-08', 'IND-13', 'IND-14', 'IND-15', 'IND-16', 'IND-17']) {
         const v = o[c]?.[y]
         if (v && v.v != null) Object.assign(v, { s: 'a_verifier', n: x.n })
       }
@@ -272,18 +302,31 @@ export async function donneesPortail() {
     { t: 'Population de référence', p: 'ANSD', y: null, ty: 'Jeu de données', th: 'Référentiel', z: 'National', f: `${nb(nPop)} observations`, url: null, n: nPop }
   ]
 
-  // Catalogue des indicateurs (libellés et définitions tenus dans l'atelier)
-  const ind = Object.fromEntries(indicateurs.map((i) => [i.code, {
-    n: i.label, u: i.unit, def: i.definition, lim: i.limits, cat: i.categories, vt: i.value_type
+  // Catalogue des indicateurs : libellés et définitions publiés dans vie-publique, complétés par la fiche
+  // descriptive tenue dans l'atelier (question, enjeux, facteurs d'influence, grille de lecture)
+  const fiches = await fichesIndicateurs()
+  const ind: Record<string, any> = Object.fromEntries(indicateurs.map((i) => [i.code, {
+    n: i.label, u: i.unit, def: i.definition, lim: i.limits, cat: i.categories, vt: i.value_type,
+    src: i.data_source, per: i.periodicity, agg: i.aggregation, th: i.theme
   }]))
+  for (const [code, f] of Object.entries(fiches)) {
+    const x = (ind[code] ??= { n: f.label, u: f.unit, def: f.formule, lim: f.limites, cat: f.categories, vt: f.value_type,
+      src: f.source_visee, per: f.periodicity, agg: f.aggregation, th: f.theme })
+    Object.assign(x, { axe: f.axe, type: f.type_indicateur, q: f.question, enj: f.enjeux, fac: f.facteurs_influence,
+      gr: f.grille_lecture, mode: f.mode })
+  }
+
+  // Pôles territoriaux : regroupements de régions (server/assets/poles.json), seuls les pôles actifs sont publiés
+  const poles = (((await useStorage('assets:server').getItem('poles.json')) as any)?.poles ?? []).filter((p: any) => p.actif)
 
   const D = {
     meta: { genere: manifeste.donnees?.genere_le ?? new Date().toISOString(), annees: ann.length ? ann : [2019, 2020, 2021, 2022, 2023, 2024], anneesGouv: annG, version, origine: manifeste.origine },
-    T, O, SRC: SRC.liste, NOTE: NOTE.liste, mapH: geo?.mapH ?? 737.8, geoDep, geoReg, docs, datasets, ind, maires,
+    T, O, SRC: SRC.liste, NOTE: NOTE.liste, mapH: geo?.mapH ?? 737.8, geoDep, geoReg, docs, datasets, ind, maires, poles,
+    adl: { nom: 'Agence de Développement Local', sigle: 'ADL', adresse: cfg.public.adlAdresse || null, courriel: cfg.public.adlCourriel || null, telephone: cfg.public.adlTelephone || null, site: cfg.public.adlSite || null },
     pilotes: { total: pilotes.length },
     dataUrl: cfg.public.dataUrl
   }
-  const etag = '"' + createHash('sha1').update(version + JSON.stringify(D.meta) + T.length).digest('hex').slice(0, 16) + '"'
+  const etag = '"' + createHash('sha1').update(version + JSON.stringify(D.meta) + T.length + JSON.stringify(D.ind) + JSON.stringify(D.poles) + docs.length).digest('hex').slice(0, 16) + '"'
   cache = { cle: version, t: Date.now(), D, etag }
   return cache
 }

@@ -118,6 +118,13 @@ export const COLLECTIONS = [
       champ('formule', 'text', 'Formule ou règle de calcul / de publication.', { interface: 'input-multiline', largeur: 'full' }),
       champ('limites', 'text', 'Limites d’interprétation.', { interface: 'input-multiline', largeur: 'full' }),
       champ('source_visee', 'string', 'Source visée (ANSD, comptes locaux…).'),
+      // Fiche descriptive publique (étude de faisabilité ONDDL 2014, ch. II § 2) : lue par le site
+      liste('axe', 'Axe d’observation.', [['decentralisation', 'Décentralisation'], ['developpement_local', 'Développement local']]),
+      liste('type_indicateur', 'Type d’indicateur.', [['contexte', 'Contexte (diagnostic du territoire)'], ['suivi', 'Suivi (réalisation des actions)'], ['impact', 'Impact (effets des politiques)']]),
+      champ('question', 'text', 'Question à laquelle l’indicateur répond, en une phrase.', { interface: 'input-multiline', largeur: 'full' }),
+      champ('enjeux', 'text', 'Objectifs et enjeux : pourquoi l’Observatoire le suit.', { interface: 'input-multiline', largeur: 'full' }),
+      champ('facteurs_influence', 'text', 'Facteurs qui font évoluer la valeur dans un sens ou dans l’autre.', { interface: 'input-multiline', largeur: 'full' }),
+      champ('grille_lecture', 'text', 'Grille de lecture des plages de valeurs (sans jugement de classement).', { interface: 'input-multiline', largeur: 'full' }),
       champ('borne_min', 'float', 'Contrôle : valeur minimale admise (bloquante en dessous).'),
       champ('seuil_alerte', 'float', 'Contrôle : au-delà, la valeur est signalée (alerte).'),
       m2o('envoi', 'Dernier envoi.', { lectureSeule: true }),

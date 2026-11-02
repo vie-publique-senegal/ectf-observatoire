@@ -12,7 +12,7 @@ const fermer = () => (document.getElementById('dlg') as HTMLDialogElement)?.clos
 <template>
   <footer>
     <div class="wrap">
-      <span><b>ADL / ONDDL</b> · Ministère des Collectivités territoriales, de l'Aménagement et du Développement des territoires</span>
+      <span><b>Agence de Développement Local (ADL)</b> · ONDDL · Ministère des Collectivités territoriales, de l'Aménagement et du Développement des territoires · <NuxtLink to="/a-propos">À propos et contact</NuxtLink></span>
       <span id="foot-v">{{ version }}</span>
     </div>
   </footer>

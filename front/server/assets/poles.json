@@ -1,0 +1,13 @@
+{
+  "note": "Pôles territoriaux : regroupements de régions pour l’agrégation (site public). Seuls les pôles « actif »: true sont publiés. Casamance : pôle documenté par les rapports ONDDL (Kolda, Sédhiou, Ziguinchor). Les autres sont une proposition à valider par le comité technique avant activation.",
+  "poles": [
+    { "nom": "Casamance", "regions": ["Kolda", "Sédhiou", "Ziguinchor"], "actif": true, "source": "Rapports thématiques ONDDL – Pôle Casamance" },
+    { "nom": "Dakar", "regions": ["Dakar"], "actif": false, "source": "Proposition à valider" },
+    { "nom": "Thiès", "regions": ["Thiès"], "actif": false, "source": "Proposition à valider" },
+    { "nom": "Diourbel-Louga", "regions": ["Diourbel", "Louga"], "actif": false, "source": "Proposition à valider" },
+    { "nom": "Centre", "regions": ["Fatick", "Kaffrine", "Kaolack"], "actif": false, "source": "Proposition à valider" },
+    { "nom": "Nord", "regions": ["Saint-Louis"], "actif": false, "source": "Proposition à valider" },
+    { "nom": "Nord-Est", "regions": ["Matam"], "actif": false, "source": "Proposition à valider" },
+    { "nom": "Sud-Est", "regions": ["Kédougou", "Tambacounda"], "actif": false, "source": "Proposition à valider" }
+  ]
+}

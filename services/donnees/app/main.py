@@ -615,7 +615,7 @@ def lancer_calcul(demande: DemandeCalcul, taches: BackgroundTasks) -> dict:
 
 
 def calculer_indicateurs(entite_id: int) -> dict:
-    """Calcule IND-02 à IND-08 pour la région de l'entité donnée (une région, ou n'importe quelle
+    """Calcule IND-02 à IND-08 et IND-13 à IND-17 pour la région de l'entité donnée (une région, ou n'importe quelle
     entité : sa région est retenue), à partir des lignes de finances validées, et dépose le
     classeur obtenu comme un import « indicateurs » : le flow « Traiter un import » prend le relais."""
     from collections import Counter

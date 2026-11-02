@@ -19,3 +19,24 @@ form.inline{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
 .lot a{color:var(--brand);font-weight:600}
 /* Espace gestion : tableaux larges, la page prend presque toute la largeur de l'écran */
 .bo .wrap{max-width:1680px;padding-inline:clamp(16px,2.5vw,40px)}
+/* Pied de page : lien « À propos et contact » */
+footer a{color:var(--on-chrome);text-decoration:underline}
+/* Page Indicateurs : fiches dépliables */
+details.ind>summary{list-style:none}
+details.ind>summary::-webkit-details-marker{display:none}
+details.ind>summary::before{content:'›';display:inline-block;margin-right:8px;transition:transform .15s;font-weight:700;color:var(--brand)}
+details.ind[open]>summary::before{transform:rotate(90deg)}
+/* Fiche territoire en PDF (bouton « Fiche (PDF) » : sections à la suite, puis impression du navigateur) */
+.impr-pied{display:none}
+@media print{
+  @page{margin:14mm}
+  body{background:#fff!important}
+  .poc,header.top,nav.main,footer,#band,.actionbar,.tabs,.btn,.mini.map,dialog,#toast{display:none!important}
+  .impr-section{break-before:page}
+  .fhead+.impr-section{break-before:auto}
+  .card,.tile,.kpi,.chart,table,tr{break-inside:avoid}
+  .tbl{overflow:visible!important;max-height:none!important}
+  .impr-pied{display:block;margin-top:16px}
+  a{color:inherit;text-decoration:none}
+}
+.ind .code{font-family:var(--font-mono);font-size:12px;color:var(--ink-muted)}

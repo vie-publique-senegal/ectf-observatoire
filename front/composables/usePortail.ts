@@ -15,6 +15,7 @@ const erreur = ref<string | null>(null)
 export function cheminVue(vue: string, S: any = {}) {
   switch (vue) {
     case 'home': return '/'
+    case 'apropos': return '/a-propos'
     case 'fiche': return `/territoires/${S.tid}` + (S.tab && S.tab !== 'synthese' ? `?onglet=${S.tab}` : '')
     default: return `/${vue}`
   }
