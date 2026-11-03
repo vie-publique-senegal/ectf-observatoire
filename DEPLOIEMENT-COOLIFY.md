@@ -159,6 +159,7 @@ Vérifier en particulier :
 | `FRONT_PUBLIC_URL` / `DIRECTUS_PUBLIC_URL` / `DATA_PUBLIC_URL` | exactement les domaines de l'étape 5, **sans le port** |
 | `DIRECTUS_ADMIN_TOKEN` | présent **avant le premier déploiement** (il n'est appliqué qu'au tout premier démarrage de Directus) |
 | `VP_API_URL` | `https://cms.vpsn.cloud` |
+| `VP_PUBLIC_URL` | `https://cms.vpsn.cloud` (adresse publique des fichiers vie-publique : liens des documents publiés ; vide, les liens deviennent `/assets/…` sur le portail) |
 | `VP_READ_TOKEN`, `VP_WRITE_TOKEN` | provisoires (`en-attente-vie-publique`) jusqu'à l'étape 9 |
 | `DIRECTUS_SERVICE_TOKEN`, `FRONT_ATELIER_TOKEN` | provisoires jusqu'à l'étape 8 |
 | `EMAIL_VERIFY_SETUP` | `false` tant que le SMTP n'est pas configuré |

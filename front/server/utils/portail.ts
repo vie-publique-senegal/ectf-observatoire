@@ -337,7 +337,10 @@ export async function donneesPortail() {
     pilotes: { total: pilotes.length },
     dataUrl: cfg.public.dataUrl
   }
-  const etag = '"' + createHash('sha1').update(version + JSON.stringify(D.meta) + T.length + JSON.stringify(D.ind) + JSON.stringify(D.poles) + docs.length).digest('hex').slice(0, 16) + '"'
+  // ETag calculé sur tout le jeu de données : un changement qui ne touche ni la version ni les effectifs
+  // (liens des documents, maires, libellés…) doit invalider la copie du navigateur, sinon il reçoit un 304
+  // et garde l'ancienne version (calcul refait au plus toutes les 10 minutes, grâce au cache).
+  const etag = '"' + createHash('sha1').update(JSON.stringify(D)).digest('hex').slice(0, 16) + '"'
   cache = { cle: version, t: Date.now(), D, etag }
   return cache
 }
