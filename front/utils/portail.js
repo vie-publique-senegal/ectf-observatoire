@@ -37,6 +37,10 @@ const I={
  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3"/>',
  lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
  arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',
+ expand:'<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+ shrink:'<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>',
+ play:'<path d="M8 5.5v13l10.5-6.5z"/>',
+ pause:'<path d="M9 5.5v13M15 5.5v13"/>',
 };
 const ic=(n,c='ic')=>`<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
 
@@ -89,7 +93,7 @@ function coverage(tid){let n=0; ORDER.forEach(i=>{ if(latest(tid,i)) n++; }); re
 // de l'exercice le mieux couvert (un exercice en cours, à peine renseigné, n'est pas retenu)
 const YREF=(()=>{ const n={}; Object.values(O).forEach(o=>{ const s=o['IND-02']; if(s) Object.keys(s).forEach(k=>{ if(s[k].v!=null) n[k]=(n[k]||0)+1; }); });
   const max=Math.max(0,...Object.values(n)); const ok=Object.keys(n).filter(k=>n[k]>=max/2).map(Number); return ok.length?Math.max(...ok):YEARS[YEARS.length-1]; })();
-const S={mode:'pub',view:'home',tid:null,tab:'synthese',cmp:[],cmpInd:'IND-06',cmpYear:YREF,mapInd:'IND-06',mapYear:YREF,mapLevel:'dep',mapSel:null,
+const S={mode:'pub',view:'home',tid:null,tab:'synthese',cmp:[],cmpInd:'IND-06',cmpYear:YREF,mapInd:'IND-06',mapYear:YREF,mapLevel:'dep',mapSel:null,mapFull:false,mapCom:null,mapPlay:false,
   terrQ:'',terrReg:'Toutes',terrType:'commune',terrData:'tous',docQ:'',docTh:'Tous',annQ:'',annReg:'Toutes',annTri:'commune',annMax:60,
   annProps:[],indTh:'Tous',impr:false};
 const PILOTES=T.filter(t=>t.pi);
@@ -318,12 +322,13 @@ function vFiche(){
   ${S.impr?'':`<div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" type="button" aria-selected="${S.tab===k}" data-tab="${k}">${l}</button>`).join('')}</div>`}
   ${body}`;
 }
+const tileAttr=ind=>`data-indinfo="${ind}" role="button" tabindex="0" aria-haspopup="dialog" title="Voir la fiche de l’indicateur" aria-label="${esc(IND[ind].n)} : voir la définition"`;
 function tileFor(t,ind){
   const d=IND[ind]; const L=latest(t.id,ind);
-  if(d.nc) return `<div class="tile"><div class="top"><span class="code">${ind}</span>${badge('non_collectee')}</div><span class="nm">${d.n}</span><span class="fig none">Non collectée</span><span class="cap">Collecte prévue avant le 26 mars 2027</span></div>`;
+  if(d.nc) return `<div class="tile" ${tileAttr(ind)}><div class="top"><span class="code">${ind}</span>${badge('non_collectee')}</div><span class="nm">${d.n}</span><span class="fig none">Non collectée</span><span class="cap">Collecte prévue avant le 26 mars 2027</span></div>`;
   if(!L){ const any=O[t.id]?.[ind]; const last=any?Object.entries(any).sort().pop():null; const s=last?last[1].s:'absente';
-    return `<div class="tile"><div class="top"><span class="code">${ind}</span>${badge(s==='non_calculable'?'non_calculable':'absente')}</div><span class="nm">${d.n}</span><span class="fig none">${s==='non_calculable'?'Non calculable':'Donnée absente'}</span><span class="cap">${esc(last?NOTE(last[1].n)||'':'Aucune source pour cette collectivité')}</span></div>`; }
-  return `<div class="tile"><div class="top"><span class="code">${ind}</span>${badge(L.s)}</div><span class="nm">${d.n}</span><span class="fig">${d.f(L.v)}</span><span class="cap">${L.y} · ${esc(shortSrc(SRC(L.src)))}</span>${L.n!=null?`<span class="small" style="color:var(--warning)">${esc(NOTE(L.n))}</span>`:''}</div>`;
+    return `<div class="tile" ${tileAttr(ind)}><div class="top"><span class="code">${ind}</span>${badge(s==='non_calculable'?'non_calculable':'absente')}</div><span class="nm">${d.n}</span><span class="fig none">${s==='non_calculable'?'Non calculable':'Donnée absente'}</span><span class="cap">${esc(last?NOTE(last[1].n)||'':'Aucune source pour cette collectivité')}</span></div>`; }
+  return `<div class="tile" ${tileAttr(ind)}><div class="top"><span class="code">${ind}</span>${badge(L.s)}</div><span class="nm">${d.n}</span><span class="fig">${d.f(L.v)}</span><span class="cap">${L.y} · ${esc(shortSrc(SRC(L.src)))}</span>${L.n!=null?`<span class="small" style="color:var(--warning)">${esc(NOTE(L.n))}</span>`:''}</div>`;
 }
 const shortSrc=s=>s.replace(/\s*\([^()]*\.xls[xb]?\)\s*$/,'').replace(/\.xlsx.*/,'').replace(/^Calculé : .*/,'Calcul ONDDL');
 function ficheSynthese(t){
@@ -416,6 +421,8 @@ function ficheDocs(t){
 }
 
 /* ----- carte et tableau (F03) */
+let mfEntree=false, mfPanKey=null, mfVB=null, mfTimer=null;
+const prevFill={};
 function vCarte(){
   const inds=ALL.filter(i=>IND[i].map);
   if(S.mapLevel==='pole'&&!POLES.length) S.mapLevel='reg';
@@ -429,24 +436,73 @@ function vCarte(){
     selHtml=`<div class="card stack"><div class="row" style="justify-content:space-between"><h3>Département de ${esc(sel.g.dep)}</h3><button class="btn sm" type="button" id="m-clear">Effacer</button></div>
     <p>${sel.x.v!=null?`<b>${f(sel.x.v)}</b> ${IND[S.mapInd].sv?'(dernier inventaire)':'en '+S.mapYear} · ${sel.x.n}/${sel.x.N} communes contrôlées`:'Donnée absente pour cet exercice'}</p>
     <div class="tbl"><table><thead><tr><th>Commune</th><th class="n">${IND[S.mapInd].n}</th><th>Statut</th></tr></thead><tbody>${ids.map(id=>{const o=IND[S.mapInd].sv?latest(id,S.mapInd):obs(id,S.mapInd,S.mapYear);return `<tr class="click" data-open="${id}"><td>${esc(TI[id].n)}</td><td class="n">${o&&o.v!=null?f(o.v):''}</td><td>${o?badge(o.s,o.s==='absente'?'Absente':null):badge('absente','Absente')}</td></tr>`;}).join('')}</tbody></table></div></div>`; }
+  const FULL=S.mapFull;
+  const side=FULL?mfPanneau(m,geo,rows,f):`${selHtml||`<div class="notice explain">${ic('info')}<div><strong>${IND[S.mapInd].n}</strong>${IND[S.mapInd].def}</div></div>`}
+      <div class="tbl" style="max-height:460px;overflow:auto"><table><thead><tr><th>${{dep:'Département',reg:'Région',pole:'Pôle territorial'}[S.mapLevel]}</th><th class="n">Valeur ${S.mapYear}</th><th class="n">Couverture</th></tr></thead><tbody>
+        ${rows.map(({g,x})=>`<tr class="click ${S.mapSel===g.nom?'hl':''}" data-sel="${esc(g.nom)}"><td>${esc(g.dep||g.nom)}</td><td class="n">${x&&x.v!=null?f(x.v):'<span class="muted">Donnée absente</span>'}</td><td class="n">${x?`${x.n}/${x.N}`:''}</td></tr>`).join('')}
+      </tbody></table></div>
+      <button class="btn sm" type="button" id="m-csv" style="align-self:flex-start">${ic('dl')}Exporter le tableau (CSV)</button>`;
+  const YS=[...YEARS].sort();
+  const timeline=FULL&&!IND[S.mapInd].sv?`<div class="mf-time" role="group" aria-label="Exercice">${YS.map(y=>`<button type="button" data-myear="${y}" class="${y===S.mapYear?'on':''}" aria-pressed="${y===S.mapYear}">${y}</button>`).join('')}<span class="mf-prog" style="--k:${YS.indexOf(S.mapYear)};--n:${YS.length}"></span></div>`:'';
   return `<div class="stack l">
     <div class="stack"><h1>Carte et tableau</h1><p class="muted">Carte, légende et tableau sont synchronisés. Les ratios départementaux sont recalculés à partir des montants des communes contrôlées.</p></div>
-    <div class="row">
+    <div class="mapwrap${FULL?' full':''}${FULL&&mfEntree?' enter':''}" id="mapwrap">
+    ${FULL?`<div class="mf-head"><div class="stack" style="gap:2px;min-width:0"><span class="cap">ONDDL · Carte ${{dep:'par département',reg:'par région',pole:'par pôle territorial'}[S.mapLevel]}</span><strong class="mf-title">${S.mapInd} · ${esc(IND[S.mapInd].n)}</strong></div><button class="btn sm" type="button" id="m-full">${ic('shrink')}Quitter le plein écran</button></div>`:''}
+    <div class="row mf-ctrl">
       <label class="field">Indicateur<select id="m-ind">${inds.map(i=>`<option value="${i}" ${i===S.mapInd?'selected':''}>${i} · ${IND[i].n}</option>`).join('')}</select></label>
       <label class="field">Exercice<select id="m-year">${YEARS.map(y=>`<option ${y===S.mapYear?'selected':''}>${y}</option>`).join('')}</select></label>
       <label class="field">Niveau<select id="m-lvl"><option value="dep" ${S.mapLevel==='dep'?'selected':''}>Département</option><option value="reg" ${S.mapLevel==='reg'?'selected':''}>Région</option>${POLES.length?`<option value="pole" ${S.mapLevel==='pole'?'selected':''}>Pôle territorial</option>`:''}</select></label>
+      ${FULL&&!IND[S.mapInd].sv&&YS.length>1?`<button class="btn sm${S.mapPlay?' pri':''}" type="button" id="m-play" style="align-self:flex-end">${ic(S.mapPlay?'pause':'play')}${S.mapPlay?'Pause':`Animer ${YS[0]} → ${YS[YS.length-1]}`}</button>`:''}
+      ${FULL?'':`<button class="btn sm" type="button" id="m-full" style="align-self:flex-end;margin-left:auto">${ic('expand')}Plein écran</button>`}
     </div>
+    ${timeline}
     <div class="split" id="map-grid">
       <div class="card stack map" style="position:relative" id="mapbox">${m.svg}<div class="tip" id="tip" hidden></div>
         <div class="legend">${S.mapLevel==='pole'?rows.filter(r=>r.x&&r.x.v!=null).map(({g,x})=>`<span class="it"><span class="sw" style="background:var(--seq-${m.cls(x.v)})"></span>Pôle ${esc(g.nom)} : ${f(x.v)}</span>`).join(''):m.br.length?[0,1,2,3,4].map(i=>`<span class="it"><span class="sw" style="background:var(--seq-${i+1})"></span>${i===0?'≤ '+f(m.br[0]):i===4?'> '+f(m.br[3]):f(m.br[i-1])+' – '+f(m.br[i])}</span>`).join(''):''}<span class="it"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--no-data) 0 3px,var(--surface-200) 3px 7px)"></span>Donnée absente</span></div>
         <p class="cap">Limites : geoBoundaries gbOpen SEN ${S.mapLevel==='dep'?'ADM2':'ADM1'} (CC BY 4.0), non officielles. Limites communales à obtenir auprès de l'ANSD.${S.mapLevel==='pole'?` Pôles publiés : ${POLES.map(p=>`${esc(p.nom)} (${p.regs.map(esc).join(', ')})`).join(' ; ')}. Régions hors pôle publié : hachurées.`:''}</p>
       </div>
-      <div class="stack">${selHtml||`<div class="notice explain">${ic('info')}<div><strong>${IND[S.mapInd].n}</strong>${IND[S.mapInd].def}</div></div>`}
-      <div class="tbl" style="max-height:460px;overflow:auto"><table><thead><tr><th>${{dep:'Département',reg:'Région',pole:'Pôle territorial'}[S.mapLevel]}</th><th class="n">Valeur ${S.mapYear}</th><th class="n">Couverture</th></tr></thead><tbody>
-        ${rows.map(({g,x})=>`<tr class="click ${S.mapSel===g.nom?'hl':''}" data-sel="${esc(g.nom)}"><td>${esc(g.dep||g.nom)}</td><td class="n">${x&&x.v!=null?f(x.v):'<span class="muted">Donnée absente</span>'}</td><td class="n">${x?`${x.n}/${x.N}`:''}</td></tr>`).join('')}
-      </tbody></table></div>
-      <button class="btn sm" type="button" id="m-csv" style="align-self:flex-start">${ic('dl')}Exporter le tableau (CSV)</button></div>
+      <div class="stack mf-side">${side}</div>
     </div>
+    </div>
+  </div>`;
+}
+
+/* ----- carte plein écran : panneau de détail (pays → département/région → commune) */
+function mfIdsDe(g){ if(!g) return []; if(S.mapLevel==='dep') return depCommunes[g.reg+'|'+g.dep]||[]; if(S.mapLevel==='reg'){ const r=Object.keys(regCommunes).find(r=>norm(r)===norm(g.nom)); return regCommunes[r]||[]; } return []; }
+function mfPanneau(m,geo,rows,f){
+  const d=IND[S.mapInd], g=S.mapSel?geo.find(x=>x.nom===S.mapSel):null, x=g?m.vals[g.nom]:null;
+  const t=S.mapCom?TI[S.mapCom]:null;
+  const key=(S.mapSel||'')+'|'+(S.mapCom||''); const anim=key!==mfPanKey?' anim':''; mfPanKey=key;
+  const nomG=g?(S.mapLevel==='dep'?'Département de '+(g.dep||g.nom):(S.mapLevel==='pole'&&x&&x.pole?'Pôle '+x.pole:'Région de '+g.nom)):'';
+  const crumbs=`<nav class="mf-crumbs" aria-label="Niveau de détail"><button type="button" data-mf="root" ${!g?'aria-current="page"':''}>Sénégal</button>${g?`<span>›</span><button type="button" data-mf="sel" ${!t?'aria-current="page"':''}>${esc(g.dep||g.nom)}</button>`:''}${t?`<span>›</span><span aria-current="page">${esc(t.n)}</span>`:''}</nav>`;
+  const val=(id,y)=>d.sv?latest(id,S.mapInd):obs(id,S.mapInd,y);
+  if(t){
+    const YS=[...YEARS].sort(); const serie=YS.map(y=>[y,obs(t.id,S.mapInd,y)]); const mx=Math.max(...serie.map(([,o])=>o&&o.v!=null?Math.abs(o.v):0),d.u==='%'?100:0)||1;
+    const cles=ORDER.filter(c=>!IND[c].nc).map(c=>[c,latest(t.id,c)]);
+    return `${crumbs}<div class="mf-pan${anim}">
+      <div class="stack" style="gap:4px"><span class="cap">${TYPE[t.t]} · Dépt. ${esc(t.d)} · Région ${esc(t.r)}</span><h2 class="mf-h">${esc(t.n)}</h2>${t.p?`<span class="small muted">${nb(t.p)} habitants</span>`:''}</div>
+      <div class="card tight stack"><span class="cap">${esc(d.n)}</span>
+        ${d.sv?(()=>{const L=latest(t.id,S.mapInd);return `<b class="mf-big">${L?f(L.v):'—'}</b><span class="cap">${L?'Inventaire '+L.y:'Donnée absente'}</span>`;})():`<div class="mf-bars">${serie.map(([y,o],i)=>`<div class="mf-bar${y===S.mapYear?' cur':''}"><span class="y">${y}</span><span class="tr"><span class="fl" style="--w:${o&&o.v!=null?Math.max(2,Math.abs(o.v)/mx*100):0}%;--i:${i}"></span></span><span class="v">${o&&o.v!=null?f(o.v):'<span class="muted">—</span>'}</span></div>`).join('')}</div>`}
+      </div>
+      <div class="stack" style="gap:6px"><span class="cap">Indicateurs clés (dernière valeur)</span>
+        <div class="mf-keys">${cles.map(([c,L],i)=>`<button type="button" class="mf-key" data-indinfo="${c}" style="--i:${i}"><span class="code">${c}</span><span class="nm">${esc(IND[c].n)}</span><b>${L?IND[c].f(L.v):'<span class="muted">—</span>'}</b>${L?badge(L.s):''}</button>`).join('')}</div></div>
+      <div class="row"><button class="btn pri sm" type="button" data-mfopen="${t.id}">${ic('arrow')}Ouvrir la fiche complète</button><button class="btn sm" type="button" data-mf="sel">Retour</button></div>
+    </div>`;
+  }
+  if(g){
+    const ids=mfIdsDe(g); const lst=ids.map(id=>({id,o:val(id,S.mapYear)})).sort((a,b)=>(b.o?.v??-Infinity)-(a.o?.v??-Infinity));
+    const mx=Math.max(...lst.map(r=>r.o&&r.o.v!=null?Math.abs(r.o.v):0),d.u==='%'?100:0)||1;
+    return `${crumbs}<div class="mf-pan${anim}">
+      <div class="stack" style="gap:4px"><span class="cap">${esc(d.n)} · ${d.sv?'dernier inventaire':S.mapYear}</span><h2 class="mf-h">${esc(nomG)}</h2></div>
+      <div class="mf-kpis"><div><span class="cap">Valeur</span><b class="mf-big">${x&&x.v!=null?f(x.v):'—'}</b></div><div><span class="cap">Couverture</span><b class="mf-big">${x?`${x.n}/${x.N}`:'—'}</b><span class="cap">communes contrôlées</span></div></div>
+      ${lst.length?`<div class="stack" style="gap:6px"><span class="cap">Communes · cliquez pour le détail</span><div class="mf-list">${lst.map(({id,o},i)=>`<button type="button" class="mf-row" data-mcom="${id}" style="--i:${i}"><span class="nm">${esc(TI[id].n)}</span><span class="tr"><span class="fl" style="--w:${o&&o.v!=null?Math.max(2,Math.abs(o.v)/mx*100):0}%;--i:${i}"></span></span><span class="v">${o&&o.v!=null?f(o.v):'<span class="muted">—</span>'}</span>${o&&o.s==='a_verifier'?badge('a_verifier',''):''}</button>`).join('')}</div></div>`:`<p class="small muted">Le détail par commune n'est pas disponible à ce niveau.</p>`}
+    </div>`;
+  }
+  const mxR=Math.max(...rows.map(r=>r.x&&r.x.v!=null?Math.abs(r.x.v):0),d.u==='%'?100:0)||1;
+  return `${crumbs}<div class="mf-pan${anim}">
+    <div class="notice explain">${ic('info')}<div><strong>${esc(d.n)}</strong>${esc(d.def)} <button type="button" class="mf-link" data-indinfo="${S.mapInd}">Fiche de l'indicateur</button></div></div>
+    <div class="stack" style="gap:6px"><span class="cap">Classement ${d.sv?'':S.mapYear} · cliquez sur la carte ou une ligne</span><div class="mf-list">${rows.map(({g,x},i)=>`<button type="button" class="mf-row" data-sel="${esc(g.nom)}" style="--i:${i}"><span class="nm">${esc(g.dep||g.nom)}</span><span class="tr"><span class="fl" style="--w:${x&&x.v!=null?Math.max(2,Math.abs(x.v)/mxR*100):0}%;--i:${i}"></span></span><span class="v">${x&&x.v!=null?f(x.v):'<span class="muted">—</span>'}</span></button>`).join('')}</div></div>
+    <button class="btn sm" type="button" id="m-csv" style="align-self:flex-start">${ic('dl')}Exporter le tableau (CSV)</button>
   </div>`;
 }
 
@@ -576,6 +632,42 @@ function vDocuments(){
   </div>`;
 }
 
+/* ----- carte plein écran : bascule, lecture animée, transitions de couleur, zoom */
+function mfNatif(on){ const de=document.documentElement; try{
+  if(on){ const rq=de.requestFullscreen||de.webkitRequestFullscreen; if(rq&&!(document.fullscreenElement||document.webkitFullscreenElement)) { const r=rq.call(de); r&&r.catch&&r.catch(()=>{}); } }
+  else if(document.fullscreenElement||document.webkitFullscreenElement){ const ex=document.exitFullscreen||document.webkitExitFullscreen; const r=ex&&ex.call(document); r&&r.catch&&r.catch(()=>{}); }
+}catch(e){} }
+function mfToggle(on,silencieux){ if(S.mapFull===on) return; S.mapFull=on; if(!on){ mfStop(); S.mapCom=null; document.documentElement.classList.remove('mf-lock'); } mfEntree=on; mfVB=null; mfNatif(on); if(!silencieux) render(); }
+if(typeof document!=='undefined'&&!document.__mfOk){ document.__mfOk=1;
+  document.addEventListener('keydown',e=>{ if(e.key!=='Escape'||!S.mapFull||S.view!=='carte') return; if(document.querySelector('dialog[open]')) return; if(S.mapCom){S.mapCom=null;render();} else if(S.mapSel){S.mapSel=null;render();} else mfToggle(false); });
+  const fsc=()=>{ if(!(document.fullscreenElement||document.webkitFullscreenElement)&&S.mapFull&&S.view==='carte'){ mfToggle(false); } };
+  document.addEventListener('fullscreenchange',fsc); document.addEventListener('webkitfullscreenchange',fsc); }
+function mfPlay(){ const YS=[...YEARS].sort(); let i=YS.indexOf(S.mapYear); if(i<0||i>=YS.length-1) i=-1;
+  S.mapPlay=true; const pas=()=>{ i++; if(i>=YS.length){ mfStop(true); return; } S.mapYear=YS[i]; render(); };
+  pas(); mfTimer=setInterval(pas,1600); }
+function mfStop(rendre){ if(mfTimer){clearInterval(mfTimer);mfTimer=null;} if(S.mapPlay){ S.mapPlay=false; if(rendre) render(); } }
+function mfAnimerCouleurs(mb){
+  const reduit=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  mb.querySelectorAll('path.dep').forEach(p=>{ const k=S.mapLevel+'|'+p.dataset.k, nv=p.getAttribute('fill'), av=prevFill[k]; prevFill[k]=nv;
+    if(reduit||!av||av===nv||av.startsWith('url')||nv.startsWith('url')) return;
+    p.style.transition='none'; p.style.fill=av; p.getBoundingClientRect();
+    requestAnimationFrame(()=>{ p.style.transition='fill .7s ease, stroke-width .15s'; p.style.fill=nv; }); });
+}
+function mfZoom(mb){
+  const svg=mb.querySelector('svg'); if(!svg) return; const base=[0,0,1000,D.mapH];
+  if(!S.mapFull){ mfVB=null; return; }
+  let cible=base; const p=S.mapSel&&[...svg.querySelectorAll('path.dep')].find(x=>x.dataset.k===S.mapSel);
+  if(p){ const b=p.getBBox(); const m0=Math.max(b.width,b.height,base[2]*.2), pad=m0*.3; const cx=b.x+b.width/2, cy=b.y+b.height/2; const hh=m0+2*pad, ww=hh*base[2]/base[3]; cible=[cx-ww/2,cy-hh/2,ww,hh];
+    const r=base[2]/base[3]; if(cible[2]/cible[3]<r){ const w=cible[3]*r; cible[0]-=(w-cible[2])/2; cible[2]=w; } else { const h=cible[2]/r; cible[1]-=(h-cible[3])/2; cible[3]=h; }
+    if(cible[2]>=base[2]) cible=base; else { cible[0]=Math.min(Math.max(cible[0],0),base[2]-cible[2]); cible[1]=Math.min(Math.max(cible[1],0),base[3]-cible[3]); } }
+  const depart=mfVB||base; const reduit=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const pose=v=>{ svg.setAttribute('viewBox',v.map(n=>n.toFixed(1)).join(' ')); mfVB=v; };
+  if(reduit||depart.every((v,i)=>Math.abs(v-cible[i])<.5)){ pose(cible); return; }
+  pose(depart); const t0=performance.now(), dur=750, ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+  const step=now=>{ if(!svg.isConnected) return; const k=ease(Math.min(1,(now-t0)/dur)); pose(depart.map((v,i)=>v+(cible[i]-v)*k)); if(k<1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+
 /* ============================================================= liaison des événements (vues publiques) */
 function bind(root){
   app=root;
@@ -606,21 +698,34 @@ function bind(root){
     const titre=document.title; S.impr=true; document.title=`Fiche ONDDL – ${TI[S.tid].n}`; render();
     window.addEventListener('afterprint',fin,{once:true}); setTimeout(()=>window.print(),400); });
   // indicateurs : ouvrir la carte sur un indicateur
+  if(S.indOpen){ const el=app.querySelector('#ind-'+S.indOpen); S.indOpen=null; if(el) setTimeout(()=>el.scrollIntoView({block:'start',behavior:'smooth'}),60); }
+  app.querySelectorAll('[data-indinfo]').forEach(b=>{ b.onclick=()=>ficheIndDialog(b.dataset.indinfo); b.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); ficheIndDialog(b.dataset.indinfo); } }; });
   app.querySelectorAll('[data-mapind]').forEach(b=>b.onclick=()=>{ S.mapInd=b.dataset.mapind; go('carte'); });
   on('#ind-th','onchange',e=>{S.indTh=e.target.value;render();});
   on('#csv-fin','onclick',()=>{ const t=TI[S.tid]; const rows=[['annee','recettes_prevues','recettes_realisees','ressources_propres','transferts','depenses_prevues','depenses_executees','investissement_execute','statut']];
     YEARS.forEach(y=>{const o=obs(t.id,'IND-02',y); const d=o?.d; rows.push([y,d?.rec_p??'',o?.v??'',o?.v!=null?d.prop_e:'',o?.v!=null?d.tr_e:'',d?.dep_p??'',o?.v!=null?d.dep_e:'',o?.v!=null?d.di_e:'',o?ST[o.s][0]:'Donnée absente']);});
     csvDialog('Finances de '+t.n,rows,`ONDDL, finances locales ${t.n}, version ${D.meta.version}`); });
   // carte
-  on('#m-ind','onchange',e=>{S.mapInd=e.target.value;render();}); on('#m-year','onchange',e=>{S.mapYear=+e.target.value;render();}); on('#m-lvl','onchange',e=>{S.mapLevel=e.target.value;S.mapSel=null;render();});
+  on('#m-ind','onchange',e=>{mfStop();S.mapInd=e.target.value;S.mapCom=null;render();}); on('#m-year','onchange',e=>{mfStop();S.mapYear=+e.target.value;render();}); on('#m-lvl','onchange',e=>{mfStop();S.mapLevel=e.target.value;S.mapSel=null;S.mapCom=null;render();});
   on('#m-clear','onclick',()=>{S.mapSel=null;render();});
-  app.querySelectorAll('[data-sel]').forEach(r=>r.onclick=()=>{S.mapSel=r.dataset.sel;render();});
+  app.querySelectorAll('[data-sel]').forEach(r=>r.onclick=()=>{S.mapSel=r.dataset.sel;S.mapCom=null;render();});
+  on('#m-full','onclick',()=>mfToggle(!S.mapFull));
+  on('#m-play','onclick',()=>S.mapPlay?mfStop(true):mfPlay());
+  app.querySelectorAll('[data-myear]').forEach(b=>b.onclick=()=>{mfStop();S.mapYear=+b.dataset.myear;render();});
+  app.querySelectorAll('[data-mf]').forEach(b=>b.onclick=()=>{ if(b.dataset.mf==='root'){S.mapSel=null;S.mapCom=null;} else S.mapCom=null; render(); });
+  app.querySelectorAll('[data-mcom]').forEach(b=>b.onclick=()=>{S.mapCom=b.dataset.mcom;render();});
+  app.querySelectorAll('[data-mfopen]').forEach(b=>b.onclick=()=>{ const id=b.dataset.mfopen; mfToggle(false,true); openFiche(id); });
+  if(S.view!=='carte'){ if(S.mapPlay) mfStop(); if(S.mapFull) mfToggle(false,true); }
+  document.documentElement.classList.toggle('mf-lock',!!(S.mapFull&&S.view==='carte'));
+  mfEntree=false;
   const mb=app.querySelector('#mapbox');
   if(mb){ const tip=mb.querySelector('#tip'); const m=mapSVG({ind:S.mapInd,year:S.mapYear,level:S.mapLevel});
-    mb.querySelectorAll('path.dep').forEach(p=>{ p.onclick=()=>{S.mapSel=p.dataset.k;render();};
+    mb.querySelectorAll('path.dep').forEach(p=>{ p.onclick=()=>{ if(S.mapSel===p.dataset.k&&S.mapFull&&!S.mapCom){S.mapSel=null;} else S.mapSel=p.dataset.k; S.mapCom=null; tip.hidden=true; render();};
       p.onmousemove=e=>{ const x=m.vals[p.dataset.k]; const r=mb.getBoundingClientRect(); tip.hidden=false; tip.style.left=Math.min(e.clientX-r.left+12,r.width-250)+'px'; tip.style.top=(e.clientY-r.top+12)+'px';
         tip.innerHTML=`<b>${esc(p.dataset.nom||p.dataset.k)}</b><br>${x&&x.v!=null?IND[S.mapInd].f(x.v)+' · '+S.mapYear:'Donnée absente'}<br><span class="cap">${x?x.n+'/'+x.N+' communes · ':''}Synthèses ONDDL</span>`; };
-      p.onmouseleave=()=>tip.hidden=true; }); }
+      p.onmouseleave=()=>tip.hidden=true; });
+    mfAnimerCouleurs(mb); mfZoom(mb);
+    const pan=app.querySelector('.mf-pan.anim'); if(pan&&S.mapFull&&(S.mapSel||S.mapCom)&&window.innerWidth<=900){ const w=app.querySelector('#mapwrap'); w&&w.scrollTo({top:pan.closest('.mf-side').offsetTop-12,behavior:'smooth'}); } }
   on('#m-csv','onclick',()=>{ const geo=S.mapLevel==='dep'?D.geoDep:D.geoReg; const rows=[['territoire','indicateur','annee','valeur','unite','communes_couvertes','communes_total']];
     if(S.mapLevel==='pole'){ POLES.forEach(p=>{ const x=aggregate(poleCommunes[p.nom],S.mapInd,S.mapYear); rows.push(['Pôle '+p.nom,S.mapInd,S.mapYear,x.v==null?'':Math.round(x.v*10)/10,IND[S.mapInd].u,x.n,x.N]); }); csvDialog('Carte '+IND[S.mapInd].n+' '+S.mapYear,rows,`ONDDL, ${IND[S.mapInd].n} ${S.mapYear} par pôle, version ${D.meta.version}`); return; }
     geo.forEach(g=>{ const ids=S.mapLevel==='dep'?(depCommunes[g.reg+'|'+g.dep]||[]):(regCommunes[Object.keys(regCommunes).find(r=>norm(r)===norm(g.nom))]||[]); const x=aggregate(ids,S.mapInd,S.mapYear); rows.push([g.dep||g.nom,S.mapInd,S.mapYear,x.v==null?'':Math.round(x.v*10)/10,IND[S.mapInd].u,x.n,x.N]); });
@@ -685,18 +790,11 @@ function couvertureInd(c){
   const parReg={}; avec.forEach(t=>{parReg[t.r]=(parReg[t.r]||0)+1;});
   return {n:avec.length,ans,parReg};
 }
-function vIndicateurs(){
-  const codes=ALL.filter(c=>S.indTh==='Tous'||themeDe(c)===S.indTh);
-  const groupes=Object.keys(THEMES_IND).map(k=>[k,codes.filter(c=>themeDe(c)===k)]).filter(([,l])=>l.length);
-  const champ=(l,v)=>v?`<div class="stack" style="gap:2px"><span class="cap">${l}</span><span>${esc(v)}</span></div>`:'';
-  const fiche=c=>{ const d=IND[c], f=d.fiche||{}, cv=couvertureInd(c);
-    const regs=Object.entries(cv.parReg).sort((a,b)=>a[0].localeCompare(b[0],'fr'));
-    return `<details class="card ind" id="ind-${c}">
-      <summary class="row" style="cursor:pointer;gap:12px">
-        <span class="row" style="gap:10px"><span class="code">${c}</span><b>${esc(d.n)}</b>${f.type?`<span class="badge b-controlee">${TYPES_IND[f.type]||esc(f.type)}</span>`:''}</span>
-        <span class="small muted" style="margin-left:auto">${d.nc?'Non collecté':cv.n?`${nb(cv.n)} collectivités · ${cv.ans.length>1?`${cv.ans[0]}–${cv.ans[cv.ans.length-1]}`:cv.ans[0]}`:'Aucune valeur publiée'}</span>
-      </summary>
-      <div class="stack" style="margin-top:14px">
+const champInd=(l,v)=>v?`<div class="stack" style="gap:2px"><span class="cap">${l}</span><span>${esc(v)}</span></div>`:'';
+function ficheIndCorps(c){
+  const d=IND[c], f=d.fiche||{}, cv=couvertureInd(c), champ=champInd;
+  const regs=Object.entries(cv.parReg).sort((a,b)=>a[0].localeCompare(b[0],'fr'));
+  return `
         ${f.q?`<p class="reading">${esc(f.q)}</p>`:''}
         <div class="grid g2">
           ${champ('Définition et calcul',d.def)}
@@ -711,8 +809,26 @@ function vIndicateurs(){
           ${champ('Axe',f.axe?{decentralisation:'Décentralisation',developpement_local:'Développement local'}[f.axe]:null)}
         </div>
         <div class="stack" style="gap:4px"><span class="cap">Couverture publiée</span>${regs.length?`<span class="small">${regs.map(([r,n])=>`${esc(r)} : ${nb(n)}`).join(' · ')}</span>`:`<span class="small muted">${d.nc?'Collecte à organiser : aucune valeur n’est encore publiée.':'Aucune valeur publiée.'}</span>`}</div>
-        ${d.map?`<div class="row"><button class="btn sm" type="button" data-mapind="${c}">${ic('map')}Voir sur la carte</button></div>`:''}
-      </div>
+        ${d.map?`<div class="row"><button class="btn sm" type="button" data-mapind="${c}">${ic('map')}Voir sur la carte</button></div>`:''}`;
+}
+function ficheIndDialog(c){
+  const d=IND[c]; if(!d) return;
+  dialog(`${c} · ${d.n}`,`<div class="stack">${ficheIndCorps(c)}<div class="row"><button class="btn sm" type="button" id="fi-cat">${ic('doc')}Toutes les fiches indicateurs</button></div></div>`,b=>{
+    const fermer=()=>$('#dlg').close();
+    b.querySelector('#fi-cat').onclick=()=>{ fermer(); S.indTh='Tous'; S.indOpen=c; go('indicateurs'); };
+    const m=b.querySelector('[data-mapind]'); if(m) m.onclick=()=>{ fermer(); S.mapInd=c; go('carte'); };
+  });
+}
+function vIndicateurs(){
+  const codes=ALL.filter(c=>S.indTh==='Tous'||themeDe(c)===S.indTh);
+  const groupes=Object.keys(THEMES_IND).map(k=>[k,codes.filter(c=>themeDe(c)===k)]).filter(([,l])=>l.length);
+  const fiche=c=>{ const d=IND[c], f=d.fiche||{}, cv=couvertureInd(c);
+    return `<details class="card ind" id="ind-${c}" ${S.indOpen===c?'open':''}>
+      <summary class="row" style="cursor:pointer;gap:12px">
+        <span class="row" style="gap:10px"><span class="code">${c}</span><b>${esc(d.n)}</b>${f.type?`<span class="badge b-controlee">${TYPES_IND[f.type]||esc(f.type)}</span>`:''}</span>
+        <span class="small muted" style="margin-left:auto">${d.nc?'Non collecté':cv.n?`${nb(cv.n)} collectivités · ${cv.ans.length>1?`${cv.ans[0]}–${cv.ans[cv.ans.length-1]}`:cv.ans[0]}`:'Aucune valeur publiée'}</span>
+      </summary>
+      <div class="stack" style="margin-top:14px">${ficheIndCorps(c)}</div>
     </details>`; };
   const nPub=ALL.filter(c=>couvertureInd(c).n).length;
   return `<div class="stack l">
