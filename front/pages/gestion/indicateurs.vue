@@ -50,8 +50,8 @@ const envoyerCatalogue = () => faire(async () => {
       </div>
       <div class="card stack">
         <h3>Saisir les autres indicateurs</h3>
-        <p class="small muted">IND-09 à IND-12 se saisissent dans le gabarit indicateurs (docs/gabarit-indicateurs.xlsx), puis se déposent comme un import « Indicateurs ».</p>
-        <div class="row"><NuxtLink to="/gestion/imports" class="btn">Déposer un gabarit</NuxtLink>
+        <p class="small muted">IND-09 à IND-11 et les équipements (IND-18 à IND-20) se saisissent en ligne, collectivité par collectivité, ou dans le gabarit indicateurs déposé comme un import « Indicateurs ».</p>
+        <div class="row"><NuxtLink to="/gestion/saisie" class="btn pri">Saisie en ligne</NuxtLink><NuxtLink to="/gestion/imports" class="btn">Déposer un gabarit</NuxtLink>
           <button v-if="peutValider" class="btn" type="button" :disabled="occupe" @click="envoyerCatalogue"><Icone nom="envoi" />Envoyer le catalogue</button></div>
       </div>
     </div>

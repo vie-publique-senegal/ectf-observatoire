@@ -221,9 +221,16 @@ export async function donneesPortail() {
     }
 
     // Valeurs d'indicateurs publiées (calculées par l'ONDDL ou saisies au gabarit)
+    // Deux sources pour le même indicateur et le même exercice : la saisie en ligne (correction faite
+    // par un agent dans l'espace gestion) l'emporte sur les fichiers des ARD.
+    const parSaisie = new Set<string>()
+    const enLigne = (v: Valeur) => (v.source_edition ?? '').startsWith('Saisie en ligne ONDDL')
     for (const v of ct.obs_indicator_values ?? []) {
       const code = codeInd.get(v.indicator)
       if (!code) continue
+      const cle = `${code}|${v.year}`
+      if (parSaisie.has(cle) && !enLigne(v)) continue
+      if (enLigne(v)) parSaisie.add(cle)
       nVal++
       if (num(v.value) !== null || v.value_code) anneesGouv.add(v.year)
       const val = num(v.value)

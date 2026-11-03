@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Gabarit de l'espace gestion, repris du POC : même en-tête, navigation du back-office et bande
 // « Espace gestion » (compte nominatif et rôle réels, au lieu du sélecteur de rôle de démonstration).
-const NAV_BO: [string, string, string][] = [['tableau', 'Tableau de bord', '/gestion'], ['imports', 'Imports', '/gestion/imports'], ['circuit', 'Validation', '/gestion/validation'], ['controles', 'Alertes', '/gestion/alertes'], ['signalements', 'Signalements', '/gestion/signalements'], ['documents', 'Documents', '/gestion/documents'], ['journal', 'Journal', '/gestion/journal']]
+const NAV_BO: [string, string, string][] = [['tableau', 'Tableau de bord', '/gestion'], ['imports', 'Imports', '/gestion/imports'], ['saisie', 'Saisie', '/gestion/saisie'], ['circuit', 'Validation', '/gestion/validation'], ['controles', 'Alertes', '/gestion/alertes'], ['signalements', 'Signalements', '/gestion/signalements'], ['documents', 'Documents', '/gestion/documents'], ['journal', 'Journal', '/gestion/journal']]
 const { moi } = useGestion()
 const route = useRoute()
 const atelier = useRuntimeConfig().public.atelierAdminUrl
