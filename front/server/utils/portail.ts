@@ -93,7 +93,7 @@ export async function documentsPublies() {
     const r = await $fetch<{ data: any[] }>(`${cfg.atelierUrl}/items/contenus_documents`, {
       headers: { Authorization: `Bearer ${cfg.atelierToken}` }, timeout: 5000,
       query: { 'filter[etat][_eq]': 'publie', limit: -1, sort: '-annee,titre',
-        fields: 'id,titre,slug,type,theme,producteur,annee,zone,pages,url_externe,conditions,description,vp_lien,fichier.filename_download,fichier.filesize' }
+        fields: 'id,titre,slug,type,theme,producteur,annee,zone,pages,url_externe,conditions,description,vp_lien,vp_fichier,fichier.id,fichier.filename_download,fichier.filesize' }
     })
     return r.data.map((d) => {
       const o = Number(d.fichier?.filesize ?? 0)
@@ -101,8 +101,12 @@ export async function documentsPublies() {
       return {
         t: d.titre, p: d.producteur || 'Non précisé', y: d.annee ?? null, ty: d.type || 'Document', th: d.theme || 'Autre', z: d.zone || 'National',
         pg: d.pages ?? null, f: d.fichier ? `${d.fichier.filename_download}${taille}` : (d.url_externe ? 'Lien externe' : 'Sans fichier'),
-        // Lien vie-publique (copie publiée du document) ; à défaut, l'adresse d'origine sur le web
-        url: d.vp_lien || d.url_externe || null, c: d.conditions || null, slug: d.slug
+        // Fichier joint : servi par le portail (/api/public/documents/:id), qui le lit dans vie-publique ou
+        // l'atelier. vp_lien n'est repris tel quel que s'il est absolu : avec VP_PUBLIC_URL vide il vaut
+        // « /assets/<uuid> » et mène à une 404 sur le portail. À défaut, l'adresse d'origine sur le web.
+        url: (d.vp_fichier || d.fichier?.id) ? `/api/public/documents/${d.id}`
+          : ([d.vp_lien, d.url_externe].find((u: any) => typeof u === 'string' && /^https?:\/\//.test(u)) ?? null),
+        c: d.conditions || null, slug: d.slug
       }
     })
   } catch (e: any) {
