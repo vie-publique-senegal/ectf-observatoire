@@ -199,6 +199,7 @@ services:
       # Lectures côté serveur : directement sur l'origine, sans passer par le CDN
       NUXT_DATA_INTERNAL_URL: http://fichiers
       NUXT_VP_API_URL: ${VP_API_URL}
+      NUXT_VP_PUBLIC_URL: ${VP_PUBLIC_URL:-}
       NUXT_VP_READ_TOKEN: ${VP_READ_TOKEN}
       NUXT_ATELIER_URL: http://directus:8055
       NUXT_ATELIER_TOKEN: ${FRONT_ATELIER_TOKEN:?FRONT_ATELIER_TOKEN manquant}

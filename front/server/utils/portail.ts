@@ -89,6 +89,7 @@ let cache: { cle: string, t: number, D: any, etag: string } | null = null
  *  pointent vers la copie du document dans vie-publique. */
 export async function documentsPublies() {
   const cfg = useRuntimeConfig()
+  const vpPub = String(cfg.vpPublicUrl || '').replace(/\/+$/, '')
   try {
     const r = await $fetch<{ data: any[] }>(`${cfg.atelierUrl}/items/contenus_documents`, {
       headers: { Authorization: `Bearer ${cfg.atelierToken}` }, timeout: 5000,
@@ -101,10 +102,12 @@ export async function documentsPublies() {
       return {
         t: d.titre, p: d.producteur || 'Non précisé', y: d.annee ?? null, ty: d.type || 'Document', th: d.theme || 'Autre', z: d.zone || 'National',
         pg: d.pages ?? null, f: d.fichier ? `${d.fichier.filename_download}${taille}` : (d.url_externe ? 'Lien externe' : 'Sans fichier'),
-        // Fichier joint : servi par le portail (/api/public/documents/:id), qui le lit dans vie-publique ou
-        // l'atelier. vp_lien n'est repris tel quel que s'il est absolu : avec VP_PUBLIC_URL vide il vaut
-        // « /assets/<uuid> » et mène à une 404 sur le portail. À défaut, l'adresse d'origine sur le web.
-        url: (d.vp_fichier || d.fichier?.id) ? `/api/public/documents/${d.id}`
+        // Fichier joint : lien direct vers la copie vie-publique (VP_PUBLIC_URL/assets/<vp_fichier>), recalculé
+        // ici plutôt que repris de vp_lien, figé au moment de la publication (« /assets/<uuid> » quand
+        // VP_PUBLIC_URL était vide, d'où une 404 sur le portail). Sans adresse publique vie-publique, le
+        // portail sert le fichier lui-même (/api/public/documents/:id). À défaut, l'adresse d'origine.
+        url: d.vp_fichier && vpPub ? `${vpPub}/assets/${d.vp_fichier}`
+          : (d.vp_fichier || d.fichier?.id) ? `/api/public/documents/${d.id}`
           : ([d.vp_lien, d.url_externe].find((u: any) => typeof u === 'string' && /^https?:\/\//.test(u)) ?? null),
         c: d.conditions || null, slug: d.slug
       }

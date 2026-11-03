@@ -23,6 +23,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     dataInternalUrl: '',
     vpApiUrl: '',
+    vpPublicUrl: '',   // adresse publique des fichiers vie-publique (liens directs des documents)
     vpReadToken: '',
     atelierUrl: '',
     atelierToken: '',
