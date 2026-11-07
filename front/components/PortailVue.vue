@@ -19,6 +19,6 @@ watch([html, racine], () => nextTick(() => { if (racine.value) app()?.bind(racin
   <div v-if="erreur" class="notice warn">
     <div><strong>Données indisponibles</strong>{{ erreur }}. Réessayez dans quelques instants.</div>
   </div>
-  <p v-else-if="!pret" class="chargement" aria-live="polite">Chargement des données…</p>
+  <SqueletteVue v-else-if="!pret" :vue="vue" />
   <div v-else ref="racine" class="vue" v-html="html" />
 </template>
