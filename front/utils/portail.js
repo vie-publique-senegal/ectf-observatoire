@@ -891,27 +891,66 @@ const estOnddl=d=>/ONDDL|ADL|MCTDAT/.test(d.p||'')&&['Rapport','Présentation','
 function pubsOnddl(){ const num=d=>{ const m=d.t.match(/th[ée]matique\s*(\d+)/i); return m?+m[1]:99; };
   return D.docs.filter(estOnddl).sort((a,b)=>num(a)-num(b)||(b.y||0)-(a.y||0)); }
 function citation(d){ return `${d.p&&d.p!=='Non précisé'?d.p+', ':''}« ${d.t} »${d.y?', '+d.y:''}. Observatoire national de la décentralisation et du développement local${d.url?', '+location.origin+d.url:''}.`; }
-function couverture(d){ const m=d.t.match(/th[ée]matique\s*(\d+)/i);
-  return `<div class="pub-cov" aria-hidden="true"><span class="cap">${esc(d.ty)}</span><b>${m?'n° '+m[1]:esc(String(d.y||'ONDDL'))}</b><span class="cap">${esc(d.th||'')}</span></div>`; }
-function carteHtml(d){
-  const titre=d.t.replace(/^Rapport th[ée]matique\s*\d+\s*[–-]\s*/i,'');
-  return `<article class="card pub">${couverture(d)}<div class="stack" style="gap:6px;min-width:0">
-    <h3>${esc(titre)}</h3>
-    <p class="small muted">${esc(d.p)}${d.y?' · '+d.y:''} · ${esc(d.z)}</p>
-    <p class="cap">${esc((d.f||'').split(' · ').pop())}${d.pg?` · ${d.pg} pages`:''}</p>
-    <div class="row" style="gap:8px;margin-top:auto">${d.url?`<a class="btn sm pri" href="${esc(d.url)}" target="_blank" rel="noopener">${ic('dl')} Lire le PDF</a>`:''}<button class="btn sm" type="button" data-cite="${esc(d.slug||d.t)}">${ic('copy')} Citer</button></div>
-  </div></article>`; }
 function vPublications(){
+  // Publications (refonte du 7 nov. 2026, dans l'esprit de l'accueil « portail ») : collection numérotée
+  // des rapports thématiques avec leurs illustrations, liste des rapports de l'Observatoire,
+  // grille des synthèses régionales, renvoi au catalogue. Filets et aplats, pas de cartes arrondies.
   const pubs=pubsOnddl(); const them=pubs.filter(d=>/th[ée]matique/i.test(d.t)); const autres=pubs.filter(d=>!them.includes(d));
   const syn=D.docs.filter(d=>d.ty==='Synthèse régionale').sort((a,b)=>a.z.localeCompare(b.z,'fr')||a.t.localeCompare(b.t,'fr'));
   const parZone={}; syn.forEach(d=>(parZone[d.z]=parZone[d.z]||[]).push(d));
-  return `<div class="stack l">
-    <div class="stack"><h1>Publications</h1><p class="lead muted">Les rapports d’analyse de l’Observatoire et les synthèses transmises par les agences régionales de développement. Les données chiffrées qu’ils commentent sont consultables dans Territoires, Carte et Finances.</p></div>
-    ${them.length?`<section class="stack"><h2>Rapports thématiques</h2><p class="small muted">${them.length} rapports, ${esc([...new Set(them.map(d=>d.z))].join(', '))}.</p><div class="grid g2">${them.map(carteHtml).join('')}</div></section>`:''}
-    ${autres.length?`<section class="stack"><h2>Rapports et présentations de l’Observatoire</h2><div class="grid g2">${autres.map(carteHtml).join('')}</div></section>`:''}
-    ${syn.length?`<section class="stack"><h2>Synthèses régionales des ARD</h2><p class="small muted">Fichiers sources des finances locales et de la gouvernance, tels que transmis par chaque agence régionale. Les valeurs publiées sur ce site en sont issues, après contrôle et validation.</p>
-      <div class="tbl"><table><thead><tr><th>Région</th><th>Synthèses</th></tr></thead><tbody>${Object.entries(parZone).map(([z,l])=>`<tr><td><b>${esc(z)}</b><div class="cap">${esc(l[0].p)}</div></td><td>${l.map(d=>`<div>${d.url?`<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.t)}</a>`:esc(d.t)} <span class="cap">${esc((d.f||'').split(' · ').pop())}</span></div>`).join('')}</td></tr>`).join('')}</tbody></table></div></section>`:''}
-    <div class="card row" style="justify-content:space-between"><p class="small" style="margin:0">Études, rapports de partenaires et jeux de données : ${nb(D.docs.length+D.datasets.length)} ressources dans le catalogue documentaire.</p><button class="btn sm" type="button" data-go="documents">Voir tous les documents ${ic('arrow')}</button></div>
+  const nZones=Object.keys(parZone).length, nRes=D.docs.length+D.datasets.length;
+  const taille=d=>esc((d.f||'').split(' · ').pop());
+  const meta=(d,sansAn)=>[d.p&&d.p!=='Non précisé'?esc(d.p):'',sansAn?'':(d.y||''),d.z?esc(d.z):'',taille(d),d.pg?d.pg+' pages':''].filter(Boolean).join(' · ');
+  const actions=d=>`<div class="pubx-act">${d.url?`<a class="btn sm pri" href="${esc(d.url)}" target="_blank" rel="noopener">${ic('dl')} Lire le PDF</a>`:'<span class="cap">Fichier non disponible</span>'}<button class="pubx-cite" type="button" data-cite="${esc(d.slug||d.t)}">${ic('copy')} Citer</button></div>`;
+  const titre=d=>esc(d.t.replace(/^Rapport th[ée]matique\s*\d+\s*[–-]\s*/i,''));
+  const nature=t=>/gouvernance/i.test(t)?'Gouvernance locale':/financ/i.test(t)?'Finances locales':'Synthèse';
+  const ancres=[them.length&&['pubx-them','Rapports thématiques',them.length],autres.length&&['pubx-onddl','Rapports de l’Observatoire',autres.length],syn.length&&['pubx-ard','Synthèses régionales',syn.length]].filter(Boolean);
+  return `<div class="acc pubx">
+  <section class="acc-band pubx-tete"><div class="pubx-tete-in">
+    <div class="stack">
+      <p class="acc-sur">Ressources · Publications</p>
+      <h1>Publications de l’Observatoire</h1>
+      <p class="lead muted">Les analyses de l’ONDDL et les synthèses transmises par les agences régionales de développement. Chaque chiffre qu’elles commentent se retrouve, daté et sourcé, dans les fiches des collectivités.</p>
+    </div>
+    <nav class="pubx-sommaire" aria-label="Sommaire de la page"><p class="acc-lbl">Dans cette page</p>
+      <ol>${ancres.map(([id,l,n])=>`<li><a href="#${id}"><span>${l}</span><b class="num">${n}</b></a></li>`).join('')}</ol>
+    </nav>
+  </div></section>
+
+  ${them.length?`<section class="acc-sec" id="pubx-them" aria-labelledby="pubx-them-t">
+    <div class="acc-titre"><h2 id="pubx-them-t">Rapports thématiques</h2><span class="muted small">Collection ONDDL · ${esc([...new Set(them.map(d=>d.z))].join(', '))}</span></div>
+    <ol class="pubx-coll">${them.map(d=>{ const m=d.t.match(/th[ée]matique\s*(\d+)/i); const n=m?+m[1]:0;
+      return `<li class="pubx-it c${(n-1+4)%4+1}">
+        <div class="pubx-ill" aria-hidden="true">${illus(n)}</div>
+        <div class="pubx-txt">
+          <p class="acc-sur">${n?'Rapport n° '+n:'Rapport'}${d.th?' · '+esc(d.th):''}</p>
+          <h3>${titre(d)}</h3>
+          <p class="small muted">${meta(d)}</p>
+          ${actions(d)}
+        </div></li>`; }).join('')}</ol>
+  </section>`:''}
+
+  ${autres.length?`<section class="acc-sec" id="pubx-onddl" aria-labelledby="pubx-onddl-t">
+    <div class="acc-titre"><h2 id="pubx-onddl-t">Rapports et présentations de l’Observatoire</h2></div>
+    <ul class="pubx-liste">${autres.map(d=>`<li>
+      <span class="pubx-an num">${d.y||'—'}</span>
+      <div class="pubx-txt"><p class="acc-sur">${esc(d.ty)}${d.th?' · '+esc(d.th):''}</p><h3>${esc(d.t)}</h3><p class="small muted">${meta(d,true)}</p></div>
+      ${actions(d)}</li>`).join('')}</ul>
+  </section>`:''}
+
+  ${syn.length?`<section class="acc-sec" id="pubx-ard" aria-labelledby="pubx-ard-t">
+    <div class="acc-titre"><h2 id="pubx-ard-t">Synthèses régionales des ARD</h2><span class="muted small">${nRegTxt(nZones)} · fichiers sources</span></div>
+    <p class="muted pubx-intro">Les fichiers tels que transmis par chaque agence régionale. Les valeurs publiées sur ce site en sont issues, après contrôle et validation par l’Observatoire.</p>
+    <div class="pubx-ardg">${Object.entries(parZone).map(([z,l])=>`<div class="pubx-reg">
+      <h3>${esc(z)}</h3><p class="cap">${esc(l[0].p)}</p>
+      <ul>${l.map(d=>`<li>${d.url?`<a href="${esc(d.url)}" target="_blank" rel="noopener">${ic('doc')}<span>${nature(d.t)}</span></a>`:`<span>${ic('doc')}${nature(d.t)}</span>`}<span class="cap">${taille(d)}</span></li>`).join('')}</ul>
+    </div>`).join('')}</div>
+  </section>`:''}
+
+  <section class="acc-contact acc-band"><div class="acc-contact-in">
+    <div class="pubx-cat"><b class="num">${nb(nRes)}</b><div><h2>ressources dans le catalogue documentaire</h2><p>Études, rapports de partenaires et jeux de données, avec leur citation.</p></div></div>
+    <a href="#" class="btn acc" data-go="documents">Ouvrir le catalogue</a>
+  </div></section>
   </div>`;
 }
 
