@@ -11,34 +11,30 @@ const forme = computed(() => (props.vue === 'home' ? 'home' : props.vue === 'fic
     <span class="sr">Chargement des données…</span>
 
     <template v-if="forme === 'home'">
-      <section class="hero" aria-hidden="true"><div class="wrap">
-        <div class="stack l">
-          <i class="sq-b" style="width:46%;height:12px" />
-          <i class="sq-b" style="width:92%;height:40px" />
-          <i class="sq-b" style="width:70%;height:40px" />
-          <i class="sq-b" style="width:84%;height:16px;margin-top:8px" />
-          <i class="sq-b sq-pill" style="width:100%;height:56px;margin-top:12px" />
-          <div class="sq-row"><i v-for="w in [96, 84, 72, 130]" :key="w" class="sq-b sq-pill" :style="{ width: w + 'px', height: '36px' }" /></div>
-        </div>
-        <i class="sq-b sq-carte" />
-      </div></section>
-      <section class="stack" aria-hidden="true">
-        <i class="sq-b" style="width:160px;height:24px" />
-        <div class="grid g4">
-          <div v-for="n in 4" :key="n" class="kpi">
-            <i class="sq-b" style="width:55%;height:34px" />
-            <i class="sq-b" style="width:80%;height:16px;margin-top:6px" />
-            <i class="sq-b" style="width:95%;height:12px;margin-top:6px" />
-            <i class="sq-b" style="width:60%;height:12px" />
+      <div class="acc" aria-hidden="true">
+        <section class="acc-hero acc-band"><div class="acc-hero-in">
+          <div class="stack">
+            <i class="sq-b sq-fonce" style="width:92%;height:38px" />
+            <i class="sq-b sq-fonce" style="width:70%;height:38px" />
+            <i class="sq-b sq-fonce" style="width:84%;height:16px;margin-top:8px" />
           </div>
-        </div>
-      </section>
-      <section class="grid g2" aria-hidden="true">
-        <div v-for="n in 2" :key="n" class="card stack">
-          <i class="sq-b" style="width:50%;height:22px" />
-          <i v-for="l in 4" :key="l" class="sq-b" :style="{ width: 100 - l * 9 + '%', height: '14px' }" />
-        </div>
-      </section>
+          <div class="stack">
+            <i class="sq-b sq-fonce" style="width:40%;height:14px" />
+            <i class="sq-b" style="width:100%;height:56px;background:var(--surface-000)" />
+            <div class="sq-row"><i v-for="w in [90, 60, 80, 140]" :key="w" class="sq-b" :style="{ width: w + 'px', height: '32px', background: 'var(--surface-000)' }" /></div>
+          </div>
+        </div></section>
+        <section class="acc-sec">
+          <i class="sq-b" style="width:160px;height:28px" />
+          <div class="acc-une">
+            <div v-for="n in 4" :key="n" class="stack"><i class="sq-b" style="width:100%;height:150px" /><i class="sq-b" style="width:60%;height:12px" /><i class="sq-b" style="width:90%;height:18px" /></div>
+          </div>
+        </section>
+        <section class="acc-sec acc-duo">
+          <div class="acc-maj"><i class="sq-b" style="width:260px;height:28px" /><i v-for="l in 5" :key="l" class="sq-b" :style="{ width: 100 - l * 7 + '%', height: '16px', marginTop: '14px' }" /></div>
+          <div class="acc-cles"><i v-for="l in 4" :key="l" class="sq-b" style="width:70%;height:40px;margin-top:16px;opacity:.25" /></div>
+        </section>
+      </div>
     </template>
 
     <template v-else-if="forme === 'fiche'">
@@ -84,6 +80,7 @@ const forme = computed(() => (props.vue === 'home' ? 'home' : props.vue === 'fic
   background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--surface-000) 55%,transparent),transparent);
   animation:sq-vague 1.4s ease-in-out infinite}
 .sq-pill{border-radius:999px}
+.sq-fonce{background:var(--line)}
 .sq-row{display:flex;gap:12px;flex-wrap:wrap}
 .sq-carte{width:100%;aspect-ratio:1.45;border-radius:var(--r-lg)}
 .kpi .sq-b+.sq-b,.card .sq-b{flex-shrink:0}

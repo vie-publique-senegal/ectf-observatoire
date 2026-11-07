@@ -212,56 +212,100 @@ function mapSVG({ind,year,level,selDep,small,highlight}){
 const NAV_PUB=[['home','Accueil'],['territoires','Territoires'],['carte','Carte'],['finances','Finances'],['comparer','Comparer'],['annuaire','Annuaire des maires'],['documents','Documents']];
 const NAV_BO=[['tableau','Tableau de bord'],['imports','Imports'],['circuit','Validation'],['controles','Alertes'],['signalements','Signalements'],['journal','Journal']];
 
+/* Illustrations « À la une » : pictogrammes au trait, une métaphore par rapport thématique
+   (couleurs de la charte via les classes .il-*). 1 profil démographique : baobab et habitants ;
+   2 finances : épis de mil (réalisé) sous la ligne du prévu ; 3 compétences : de l'État aux
+   collectivités ; 4 services sociaux de base : case, puits, pousse. */
+const ILL={
+1:`<path class="il-ink" d="M18 122H222"/><path class="il-ink" d="M108 122c3-20-2-34-4-48M132 122c-3-20 2-34 4-48M104 74c4 4 28 4 32 0"/><path class="il-acc" d="M104 74c-8-8-16-12-26-17M105 72c-1-12-4-21-8-29M120 71V38M135 72c2-12 5-21 9-29M136 74c9-8 17-12 27-16"/><g class="il-ocre-f"><circle cx="77" cy="56" r="3.5"/><circle cx="96" cy="41" r="3.5"/><circle cx="120" cy="35" r="3.5"/><circle cx="145" cy="41" r="3.5"/><circle cx="164" cy="57" r="3.5"/></g><circle class="il-ocre" cx="192" cy="38" r="11"/><g class="il-terre-f"><circle cx="38" cy="114" r="2.6"/><circle cx="50" cy="114" r="2.6"/><circle cx="62" cy="114" r="2.6"/><circle cx="74" cy="114" r="2.6"/><circle cx="166" cy="114" r="2.6"/><circle cx="178" cy="114" r="2.6"/><circle cx="190" cy="114" r="2.6"/><circle cx="202" cy="114" r="2.6"/></g>`,
+2:`<path class="il-ink" d="M18 122H222"/><path class="il-mut" stroke-dasharray="4 6" d="M50 36H190"/><path class="il-acc" d="M80 122V92M120 122V72M160 122V52M80 108c-8-2-12-7-14-13M120 100c8-2 12-8 14-14M160 92c-8-2-12-8-14-14M160 76c8-2 12-7 14-13"/><g class="il-ocre"><ellipse cx="80" cy="82" rx="4.5" ry="11"/><ellipse cx="120" cy="62" rx="4.5" ry="11"/><ellipse cx="160" cy="42" rx="4.5" ry="11"/></g><g class="il-ocre-f"><circle cx="80" cy="68" r="1.8"/><circle cx="120" cy="48" r="1.8"/></g>`,
+3:`<path class="il-ink" d="M18 122H222M32 122V82a26 26 0 0 1 52 0v40M134 122v-16a11 11 0 0 1 22 0v16M166 122v-16a11 11 0 0 1 22 0v16M198 122v-16a11 11 0 0 1 22 0v16"/><path class="il-acc" stroke-width="2.6" stroke-dasharray="0.5 8" d="M64 62C96 22 160 28 177 92"/><g class="il-ocre-f"><circle cx="58" cy="96" r="4"/><circle cx="145" cy="112" r="3.2"/><circle cx="177" cy="112" r="3.2"/><circle cx="209" cy="112" r="3.2"/></g><path class="il-ocre" d="M171 86l6 7 6-7"/>`,
+4:`<path class="il-ink" d="M18 122H222M40 122V98h48v24M58 122v-14h12v14"/><path class="il-terre" d="M33 98l31-26 31 26"/><path class="il-ink" d="M130 122V104M166 122V104M130 104h36M128 104V70M168 104V70M124 70h48"/><path class="il-mut" d="M148 70v16"/><path class="il-acc" d="M141 86h14l-2 9h-10z"/><path class="il-acc" d="M200 122V98M200 106c-9 0-14-5-15-12 8 0 14 4 15 12M200 100c8 0 13-6 14-13-8 0-13 5-14 13"/><path class="il-acc-f" d="M148 112c-3 4-3 7 0 7s3-3 0-7z"/>`
+};
+const illus=n=>`<svg viewBox="0 0 240 140" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ILL[n]||ILL[2]}</svg>`;
 function vHome(){
+  // Accueil « portail de service public » (direction A, maquette du 7 nov. 2026) : recherche,
+  // À la une (rapports thématiques), dernières mises à jour + chiffres clés, champs d'action,
+  // ressources documentaires, contact. Toutes les valeurs viennent du jeu de données publié.
   const nCom=COMM.length, popT=COMM.reduce((s,t)=>s+(t.p||0),0);
+  const nDep=T.filter(t=>t.t==='cd').length, nVil=T.filter(t=>t.t==='ville').length;
   const withFin=T.filter(t=>obs(t.id,'IND-02',YREF)?.v!=null).length;
-  const pilot=PILOTES;
   const regAgg=aggregate(Object.values(regCommunes).flat(),'IND-06',YREF);
-  const m=mapSVG({ind:'IND-06',year:YREF,level:'dep'});
-  const ex=[...T.filter(t=>t.pi&&t.t==='commune'&&hasData(t.id)),...T.filter(t=>!t.pi&&t.t==='commune'&&hasData(t.id))].slice(0,4);
   const finAnnees=YEARS.length?`${YEARS[0]}–${YEARS[YEARS.length-1]}`:'';
   const govAnnees=YEARS_GOV.length?`${YEARS_GOV[0]}–${YEARS_GOV[YEARS_GOV.length-1]}`:'';
-  return `
-  <section class="hero"><div class="wrap">
-    <div class="stack l">
-      <span class="cap" style="text-transform:uppercase">Observatoire des collectivités territoriales du Sénégal</span>
-      <h1>Trouvez votre commune, son budget et son conseil</h1>
-      <p class="lead muted">Chaque chiffre est daté, sourcé et accompagné de son statut de vérification.</p>
-      ${searchBox('q-home',true)}
-      <div class="row small"><span class="muted">Exemples :</span>${ex.map(t=>`<button class="chip" type="button" data-open="${t.id}">${esc(t.n)}</button>`).join('')}</div>
+  const nGov=Object.values(O).filter(o=>o['GOV-PERS']||o['GOV-ELUS']).length;
+  const genere=new Date(D.meta.genere).toLocaleDateString('fr-FR');
+  const pubs=pubsOnddl(), them=pubs.filter(d=>/th[ée]matique/i.test(d.t));
+  const une=(them.length?them:pubs).slice(0,4);
+  const lien=(d,txt)=>d.url?`<a href="${esc(d.url)}" target="_blank" rel="noopener">${txt}</a>`:`<a href="#" data-go="publications">${txt}</a>`;
+  const docs=D.docs.filter(d=>d.url&&d.ty!=='Synthèse régionale').sort((a,b)=>(b.y||0)-(a.y||0)).slice(0,5);
+  const majs=[
+    ['Finances locales',`${finAnnees} · ${nRegTxt(FIN_REGS.length)} publiée${FIN_REGS.length>1?'s':''}, ${nb(T.filter(t=>O[t.id]?.['IND-02']).length)} collectivités`,'finances',badge('validee','Validée')],
+    ['Gouvernance',`${govAnnees} · personnel, conseil, état civil : ${nb(nGov)} collectivités`,'territoires',badge('validee','Validée')],
+    ['Population',`Référence ANSD, ${nb(COMM.filter(t=>t.p).length)} communes rapprochées du référentiel`,'territoires',''],
+    ...(them.length?[['Publications',`${them.length} rapports thématiques de l’Observatoire`,'publications','']]:[]),
+    ['Catalogue',`${D.docs.length} document${D.docs.length>1?'s':''} et ${D.datasets.length} jeu${D.datasets.length>1?'x':''} de données`,'documents','']
+  ];
+  const champ=(icone,titre,texte,liens)=>`<div class="acc-champ">${ic(icone,'acc-champ-ic')}<h3>${titre}</h3><p class="muted">${texte}</p><ul>${liens.map(([v,l])=>`<li><a href="#" data-go="${v}">${l}</a></li>`).join('')}</ul></div>`;
+  return `<div class="acc">
+  <section class="acc-hero acc-band"><div class="acc-hero-in">
+    <div class="stack">
+      <h1>Ressources et données publiques sur les collectivités territoriales du Sénégal</h1>
+      <p class="lead muted">Budgets, conseils, compétences transférées : chaque chiffre est daté, sourcé et vérifié par l’Observatoire avant publication.</p>
     </div>
-    <div class="map" style="position:relative"><button type="button" class="sr" data-go="carte">Ouvrir la carte</button><div data-go="carte" style="cursor:pointer">${m.svg}</div>
-      <p class="cap">Réalisation des recettes ${YREF} par département · ${legendInline(m.br,'IND-06')} · Fond : geoBoundaries (CC BY 4.0)</p></div>
+    <div class="stack">
+      <p class="acc-lbl">Rechercher une collectivité</p>
+      ${searchBox('q-home',true)}
+      <div class="row small acc-raccourcis"><span class="muted">Accès fréquents :</span>
+        <a href="#" data-go="finances">Finances ${YREF}</a><a href="#" data-go="carte">Carte</a><a href="#" data-go="comparer">Comparer</a><a href="#" data-go="annuaire">Annuaire des maires</a>
+      </div>
+    </div>
   </div></section>
 
-  <section class="stack">
-    <h2>Chiffres clés</h2>
-    <div class="grid g4">
-      <div class="kpi"><span class="fig">${nb(T.length)}</span><span class="lbl">collectivités territoriales</span><span class="cap">${nb(nCom)} communes · ${T.filter(t=>t.t==='cd').length} départements · ${T.filter(t=>t.t==='ville').length} villes · Référentiel ADL</span></div>
-      <div class="kpi"><span class="fig">${nb(popT)}</span><span class="lbl">habitants en 2023</span><span class="cap">Somme des communes rapprochées (${nb(COMM.filter(t=>t.p).length)}/${nb(nCom)}) · ANSD</span></div>
-      <div class="kpi"><span class="fig">${nb(withFin)}</span><span class="lbl">collectivités avec un compte ${YREF}</span><span class="cap">${nRegTxt(FIN_REGS.length)} sur ${REGIONS.length} · Synthèses finances locales ONDDL</span></div>
-      <div class="kpi"><span class="fig">${regAgg.v!=null?pct(Math.round(regAgg.v)):'—'}</span><span class="lbl">des recettes prévues encaissées en ${YREF}</span><span class="cap">${regAgg.n} communes contrôlées · ratio recalculé sur les montants</span></div>
+  ${une.length?`<section class="acc-sec">
+    <div class="acc-titre"><h2>À la une</h2><a href="#" data-go="publications">Toutes les publications</a></div>
+    <div class="acc-une">${une.map((d,i)=>{ const m=d.t.match(/th[ée]matique\s*(\d+)/i);
+      return `<article class="acc-une-it c${i%4+1}"><div class="acc-une-cov" aria-hidden="true">${illus(m?+m[1]:0)}<span class="acc-une-num">${m?'n° '+m[1]:esc(String(d.y||'ONDDL'))}</span></div>
+        <p class="acc-sur">${esc(d.ty)}${d.th?' · '+esc(d.th):''}</p>
+        <h3>${lien(d,esc(d.t.replace(/^Rapport th[ée]matique\s*\d+\s*[–-]\s*/i,'')))}</h3></article>`; }).join('')}</div>
+  </section>`:''}
+
+  <section class="acc-sec acc-duo">
+    <div class="acc-maj">
+      <div class="acc-titre"><h2>Dernières mises à jour</h2></div>
+      <ul class="acc-liste">${majs.map(([c,t,v,b])=>`<li><span class="acc-cat">${c}</span><a href="#" data-go="${v}">${t}</a>${b}</li>`).join('')}</ul>
+      <p class="cap">Version des données ${esc(D.meta.version)} · générée le ${genere}</p>
+    </div>
+    <aside class="acc-cles" aria-labelledby="acc-cles-t">
+      <h2 id="acc-cles-t">Chiffres clés</h2>
+      <div><span class="fig">${nb(T.length)}</span><span class="lbl">collectivités territoriales</span><span class="cap">${nb(nCom)} communes · ${nDep} départements · ${nVil} villes · Référentiel ADL</span></div>
+      <div><span class="fig">${nb(popT)}</span><span class="lbl">habitants en 2023</span><span class="cap">Somme des communes rapprochées · ANSD</span></div>
+      <div><span class="fig">${nb(withFin)}</span><span class="lbl">collectivités avec un compte ${YREF}</span><span class="cap">${nRegTxt(FIN_REGS.length)} sur ${REGIONS.length}</span></div>
+      ${regAgg.v!=null?`<div><span class="fig">${pct(Math.round(regAgg.v))}</span><span class="lbl">des recettes prévues encaissées en ${YREF}</span><span class="cap">${regAgg.n} communes contrôlées</span></div>`:''}
+    </aside>
+  </section>
+
+  <section class="acc-sec">
+    <div class="acc-titre"><h2>Explorer par champ d’action</h2></div>
+    <div class="acc-champs">
+      ${champ('user','Gouvernance locale','Conseils, élus, personnel et état civil des collectivités.',[['annuaire','Annuaire des maires'],['territoires','Fiches des collectivités'],['publications','Synthèses régionales']])}
+      ${champ('compare','Finances locales','Budgets, comptes et taux de réalisation des recettes.',[['finances','Recettes et dépenses'],['comparer','Comparer des collectivités'],['indicateurs','Comprendre les indicateurs']])}
+      ${champ('map','Territoires et services','Démographie, carte des collectivités, documents de référence.',[['carte','Carte des collectivités'],['territoires','Toutes les collectivités'],['documents','Documents et données']])}
     </div>
   </section>
 
-  <section class="grid g2">
-    <div class="card stack">
-      <div class="row" style="justify-content:space-between"><h2>Pilote : ${pilot.length} communes</h2>${badge('validee','Circuit de validation ONDDL')}</div>
-      <p class="small muted">Proposition de pilote : communes de Kolda, Sédhiou et Ziguinchor ayant les séries les plus complètes (cadrage §5.2).</p>
-      <div class="row" style="gap:8px">${pilot.map(t=>`<button class="chip" type="button" data-open="${t.id}">${esc(t.n)}</button>`).join('')}</div>
-    </div>
-    <div class="card stack">
-      <h2>Dernières mises à jour</h2>
-      <ul class="log">
-        <li><b>Finances locales ${finAnnees}</b> · ${FIN_REGS.length>1?FIN_REGS.length+' régions publiées':FIN_REGS.length+' région publiée'}, ${nb(T.filter(t=>O[t.id]?.['IND-02']).length)} collectivités, chaque valeur validée avant publication</li>
-        <li><b>Gouvernance ${govAnnees}</b> · personnel, conseil, état civil : ${nb(Object.values(O).filter(o=>o['GOV-PERS']||o['GOV-ELUS']).length)} collectivités</li>
-        <li><b>Population de référence</b> · ANSD, ${nb(COMM.filter(t=>t.p).length)} communes rapprochées du référentiel</li>
-        ${pubsOnddl().length?`<li><b>Publications</b> · ${pubsOnddl().filter(d=>/th[ée]matique/i.test(d.t)).length} rapports thématiques de l’Observatoire · <a href="#" data-go="publications">les lire</a></li>`:''}
-        <li><b>Catalogue documentaire</b> · ${D.docs.length} document${D.docs.length>1?'s':''} et ${D.datasets.length} jeux de données</li>
-      </ul>
-      <button class="btn sm" type="button" data-go="documents" style="align-self:flex-start">Voir les documents et données ${ic('arrow')}</button>
-    </div>
-  </section>`;
+  ${docs.length?`<section class="acc-sec">
+    <div class="acc-titre"><h2>Ressources documentaires</h2><a href="#" data-go="documents">Toute la documentation</a></div>
+    <div class="tbl"><table><thead><tr><th>Document</th><th>Type</th><th>Année</th></tr></thead><tbody>
+      ${docs.map(d=>`<tr><td>${lien(d,esc(d.t))}</td><td class="muted">${esc(d.ty)}${d.f?' · '+esc((d.f||'').split(' · ').pop()):''}</td><td class="num">${d.y||'<span class="muted">Non renseignée</span>'}</td></tr>`).join('')}
+    </tbody></table></div>
+  </section>`:''}
+
+  <section class="acc-contact acc-band"><div class="acc-contact-in">
+    <div><h2>Une question sur un chiffre ?</h2><p>L’Observatoire répond et corrige les données signalées.</p></div>
+    <a href="#" class="btn acc" data-go="apropos">Contacter l’Observatoire</a>
+  </div></section>
+  </div>`;
 }
 function legendInline(br,ind){ if(!br.length) return 'aucune donnée'; const f=IND[ind].f; return `paliers ${br.map(v=>f(v)).join(' / ')}`; }
 

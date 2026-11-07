@@ -34,7 +34,9 @@ onBeforeUnmount(() => { document.removeEventListener('click', horsMenu); documen
 
 <template>
   <div>
+    <a class="evitement" href="#app">Aller au contenu</a>
     <Bande espace="pub" />
+    <div class="tricolore" aria-hidden="true"><i /><i /><i /></div>
     <header class="top">
       <div class="wrap">
         <NuxtLink id="home" to="/" class="logo" aria-label="Accueil ONDDL"><b>ONDDL</b><i /><span>Observatoire national de la décentralisation et du développement local</span></NuxtLink>
