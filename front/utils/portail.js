@@ -653,7 +653,7 @@ function vAnnuaire(){
       <span style="width:44px;height:44px;border-radius:999px;background:var(--surface-200);display:flex;align-items:center;justify-content:center;color:var(--ink-muted)">${ic('user')}</span>
       <div><b>${m?.nom?esc(m.nom):p?esc(p.nom):'Identité à renseigner'}</b><div class="small muted">Maire de <button type="button" data-open="${t.id}" style="background:none;border:0;padding:0;color:var(--brand);font-weight:600;cursor:pointer;text-decoration:underline">${esc(t.n)}</button> · Dépt. ${esc(t.d)} ${t.pi?'· <span class="badge b-pilote">Pilote</span>':''}</div></div>
       <div class="small"><b>Situation</b><br>${m?.nom?`${esc(m.titre||'En fonction')}${m.depuis?' depuis le '+new Date(m.depuis).toLocaleDateString('fr-FR'):''}`:p?`Proposée le ${p.date} · pièce : ${esc(p.piece)}`:'Pas encore collectée'}</div>
-      <div class="stack" style="align-items:flex-end;gap:6px">${m?.nom?badge('validee','Vérifiée'):p?badge('a_verifier','En vérification'):badge('absente','À renseigner')}<button class="btn sm" type="button" data-prop="${t.id}">Proposer une mise à jour</button></div>
+      <div class="stack" style="align-items:flex-end;gap:6px">${m?.nom?badge('validee','Vérifiée'):p?badge('a_verifier','En vérification'):badge('absente','À renseigner')}</div>
     </article>`;}).join('')}</div>
     ${list.length>S.annMax?`<div class="row" style="justify-content:center"><button class="btn" type="button" id="an-plus">Afficher ${nb(Math.min(60,list.length-S.annMax))} de plus</button></div>`:''}
   </div>`;
@@ -810,6 +810,7 @@ function signal(t){
    <button class="btn pri" type="button" id="sg-ok">Envoyer le signalement</button>`,b=>{ b.querySelector('#sg-ok').onclick=()=>{ const m=b.querySelector('#sg-m').value.trim(); if(!m){ toast('Décrivez l’erreur en une phrase'); return; } const i=b.querySelector('#sg-i').value;
      envoyerSignalement({type:'erreur',collectivite:t.id,objet:`${t.n} · ${i} · ${IND[i].n}`,indicateur:i,message:m,courriel:b.querySelector('#sg-e').value.trim()||null},r=>toast(`Signalement ${r.numero} enregistré · pris en charge sous 5 jours ouvrés`)); }; });
 }
+// Bouton « Proposer une mise à jour » retiré du site public (7 nov. 2026) : formulaire conservé pour un usage ultérieur (espace contributeurs).
 function proposeMaire(t){
   dialog('Proposer une mise à jour · '+t.n,`<p class="small muted">Réservé aux contributeurs de la commune. La proposition est vérifiée par l'ADL avant publication (sous 10 jours ouvrés).</p>
    <label class="field">Prénom et nom du maire<input id="pm-n"></label>

@@ -3,7 +3,11 @@
 // partageable par lien : ?palette=terre&police=canada
 import { PALETTES, FONTS, CHARTE_CLE, CHARTE_REPLI, tokensCharte } from '~/utils/charte.js'
 
-const cur = useState('charte', () => ({ p: 'onddl', f: 'public' }))
+// Charte imposée à tous les visiteurs (choix du 7 nov. 2026) : Indigo textile + Public Sans.
+// Sélecteur masqué : passer CHOIX_VISIBLE à true pour le réafficher (choix mémorisé et lien ?palette= reviennent avec lui).
+const DEFAUT = { p: 'indigo', f: 'public' }
+const CHOIX_VISIBLE = false
+const cur = useState('charte', () => ({ ...DEFAUT }))
 const ouvert = ref(false)
 const onglet = ref<'p' | 'f'>('p')
 const route = useRoute()
@@ -45,7 +49,7 @@ function dire(t: string) {
   const e = document.getElementById('toast'); if (!e) return
   e.textContent = t; e.hidden = false; clearTimeout((dire as any).t); (dire as any).t = setTimeout(() => (e.hidden = true), 2200)
 }
-function retablir() { cur.value = { p: 'onddl', f: 'public' }; dire('Charte validée rétablie') }
+function retablir() { cur.value = { ...DEFAUT }; dire('Charte par défaut rétablie') }
 function copierLien() {
   const u = location.origin + location.pathname + '?palette=' + cur.value.p + '&police=' + cur.value.f + location.hash
   const fait = () => dire('Lien copié')
@@ -54,9 +58,9 @@ function copierLien() {
 const echap = (e: KeyboardEvent) => { if (e.key === 'Escape' && ouvert.value) fermer() }
 
 onMounted(() => {
-  // lien partagé > choix mémorisé > charte validée
-  try { const s = JSON.parse(localStorage.getItem(CHARTE_CLE) || 'null'); if (s) cur.value = Object.assign({}, cur.value, s) } catch {}
-  const q = route.query
+  // lien partagé > choix mémorisé > charte par défaut (seulement si le sélecteur est visible)
+  if (CHOIX_VISIBLE) try { const s = JSON.parse(localStorage.getItem(CHARTE_CLE) || 'null'); if (s) cur.value = Object.assign({}, cur.value, s) } catch {}
+  const q = CHOIX_VISIBLE ? route.query : {}
   if (PALETTES.some((x: any) => x.id === q.palette)) cur.value.p = String(q.palette)
   if (FONTS.some((x: any) => x.id === q.police)) cur.value.f = String(q.police)
   appliquer()
@@ -67,6 +71,7 @@ watch(cur, appliquer, { deep: true })
 </script>
 
 <template>
+  <template v-if="CHOIX_VISIBLE">
   <button id="charte-btn" ref="btn" type="button" class="charte-btn" aria-haspopup="dialog" @click="ouvrir">
     <span class="dots" aria-hidden="true"><i v-for="c in [palette.brand, palette.teal, palette.cat[2]]" :key="c" :style="{ background: c }" /></span>
     <span class="lb">{{ palette.n }} · {{ police.n.split(' + ')[0] }}</span>
@@ -102,7 +107,8 @@ watch(cur, appliquer, { deep: true })
           </div>
         </div>
       </div>
-      <div class="charte-f"><button id="charte-reset" type="button" @click="retablir">Revenir à la charte validée</button><button id="charte-link" type="button" class="pri" @click="copierLien">Copier le lien de ce choix</button></div>
+      <div class="charte-f"><button id="charte-reset" type="button" @click="retablir">Revenir à la charte par défaut</button><button id="charte-link" type="button" class="pri" @click="copierLien">Copier le lien de ce choix</button></div>
     </aside>
   </Teleport>
+  </template>
 </template>
