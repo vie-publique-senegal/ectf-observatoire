@@ -28,6 +28,7 @@
  *   node --env-file=.env.local atelier/06-charger-regions.mjs --update              dépôt et traitement
  *   node --env-file=.env.local atelier/06-charger-regions.mjs --update --demo-valider
  * Options : --dossier="../Tonux ONDDL"  --regions=Fatick,Kaffrine  --themes=finances,gouvernance
+ *           --mention="données fictives" : ajoutée au libellé de la source et au titre du document
  *           --relancer : relit aussi les fichiers déjà importés (contrôles ou correspondances modifiés)
  * Ensuite : make instantanes
  */
@@ -41,6 +42,7 @@ const o = options()
 const DOSSIER = resolve(typeof o.dossier === 'string' ? o.dossier : '../Tonux ONDDL')
 const THEMES = typeof o.themes === 'string' ? o.themes.split(',') : ['finances', 'gouvernance']
 const DEMO = Boolean(o['demo-valider'])
+const MENTION = typeof o.mention === 'string' ? o.mention : ''
 const PROPOSER = DEMO || Boolean(o.proposer)
 const LIGNES = { finances: 'atelier_lignes_finances', gouvernance: 'atelier_lignes_gouvernance', indicateurs: 'atelier_lignes_valeurs' }
 const LIBELLE = { finances: 'Synthèse des finances locales', gouvernance: 'Synthèse de la gouvernance locale' }
@@ -199,11 +201,13 @@ async function main() {
       ?? existants.filter((i) => i.theme === f.theme && i.region === region.id).sort((a, b) => b.id - a.id)[0]
     if (!imp && !o.update) { console.log(`- ${titre} : à importer (${region.name_current})`); continue }
     if (!imp) {
-      const { id: document } = await assurerDocument(atelier, documentSynthese(f.theme, region.name_current, region.id, f.nom, DEMO ? 'publie' : 'brouillon'), f)
+      const doc = documentSynthese(f.theme, region.name_current, region.id, f.nom, DEMO ? 'publie' : 'brouillon')
+      if (MENTION) Object.assign(doc, { titre: `${doc.titre} (${MENTION})`, producteur: `Observatoire ONDDL, ${MENTION}`, description: `Fichier « ${f.nom} » : ${MENTION}.` })
+      const { id: document } = await assurerDocument(atelier, doc, f)
       const fichier = await televerser(f)
       imp = await atelier.requete('/items/atelier_imports', { method: 'POST', body: JSON.stringify({
         fichier, theme: f.theme, region: region.id, document,
-        source_edition: `${LIBELLE[f.theme]} – ARD ${region.name_current} (${f.nom})` }) })
+        source_edition: `${LIBELLE[f.theme]} – ARD ${region.name_current}${MENTION ? `, ${MENTION}` : ''} (${f.nom})` }) })
       process.stdout.write(`- ${titre} : import #${imp.id} déposé, traitement… `)
     } else {
       process.stdout.write(`- ${titre} : import #${imp.id} existant… `)

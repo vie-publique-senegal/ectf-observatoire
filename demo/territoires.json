@@ -1,0 +1,21 @@
+{
+  "note": "Territoires de démonstration. Les régions et départements portent leur vrai nom pour s'afficher sur la carte ; les communes, la population, les maires et tous les montants sont fictifs.",
+  "annees_population": [2013, 2023],
+  "regions": [
+    { "nom": "Kolda", "departements": [
+      { "nom": "Kolda", "communes": ["Démo Baobab", "Démo Fromager", "Démo Rônier"] },
+      { "nom": "Médina Yoro Foulah", "communes": ["Démo Tamarin", "Démo Karité"] },
+      { "nom": "Vélingara", "communes": ["Démo Caïlcédrat", "Démo Néré"] } ] },
+    { "nom": "Sédhiou", "departements": [
+      { "nom": "Bounkiling", "communes": ["Démo Anacardier", "Démo Manguier"] },
+      { "nom": "Goudomp", "communes": ["Démo Palmier", "Démo Goyavier"] },
+      { "nom": "Sédhiou", "communes": ["Démo Citronnier", "Démo Papayer"] } ] },
+    { "nom": "Ziguinchor", "departements": [
+      { "nom": "Bignona", "communes": ["Démo Flamboyant", "Démo Kapokier"] },
+      { "nom": "Oussouye", "communes": ["Démo Palétuvier"] },
+      { "nom": "Ziguinchor", "communes": ["Démo Bougainvillier", "Démo Hibiscus"] } ] },
+    { "nom": "Kaffrine", "departements": [
+      { "nom": "Kaffrine", "communes": ["Démo Acacia", "Démo Jujubier"] },
+      { "nom": "Koungheul", "communes": ["Démo Moringa"] } ] }
+  ]
+}

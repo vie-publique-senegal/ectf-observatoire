@@ -5,5 +5,5 @@ dépôt GitHub, bouton **Report a vulnerability**.
 
 Indiquer la version ou le commit, les étapes pour reproduire et l'effet constaté.
 
-Les jetons et mots de passe de `.env.local.example` sont des valeurs de démonstration : ne jamais les utiliser
+Les jetons et mots de passe de `.env.local.example` et de `demo/demo.env` sont des valeurs de démonstration : ne jamais les utiliser
 sur un serveur accessible depuis Internet.

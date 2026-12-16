@@ -4,7 +4,7 @@ Plateforme de l'Observatoire national de la décentralisation et du développeme
 un site public pour consulter les données des collectivités territoriales (fiches, carte, finances,
 gouvernance, comparateur) et un espace de gestion pour importer, contrôler, valider et publier ces données.
 
-- Essayer en local : [section 0](#0-démarrage-local-avec-orbstack)
+- Essayer en local, avec des données fictives : `make demo` ([section 0](#0-essayer-en-local))
 - Déployer : [DEPLOIEMENT-COOLIFY.md](DEPLOIEMENT-COOLIFY.md)
 - Contribuer : [CONTRIBUTING.md](CONTRIBUTING.md)
 - Signaler une faille : [SECURITY.md](SECURITY.md)
@@ -29,11 +29,13 @@ lit d'abord des instantanés statiques, puis l'API vie-publique, puis l'atelier 
 ```
 onddl-observatoire-infra/
 ├── docker-compose.yml           pile commune (pré-production, production)
-├── docker-compose.orbstack.yml  surcharge locale OrbStack
+├── docker-compose.demo.yml      démonstration locale (make demo)
+├── demo/                        données fictives et script de chargement
+├── docker-compose.orbstack.yml  surcharge locale de l'équipe (OrbStack)
 ├── .env.example                 variables pré-production / production
 ├── .env.local.example           variables locales prêtes à l'emploi
-├── Makefile                     raccourcis locaux (make up, make seed…)
-├── local/                       init de la base vp_local, script de démo
+├── Makefile                     raccourcis locaux (make demo, make up…)
+├── local/                       init de la base vp_local, génération des instantanés
 ├── fichiers/Caddyfile            en-têtes de cache (stale-if-error 7 jours) et CORS
 ├── geo/                          fichiers du pipeline onddl-geo (geo/2026.1/…)
 ├── directus/extensions/          extensions Directus éventuelles
@@ -42,19 +44,54 @@ onddl-observatoire-infra/
 └── front/                        site public et espace de gestion (Nuxt)
 ```
 
-## 0. Démarrage local avec OrbStack
+## 0. Essayer en local
 
-Environnement de travail sur le Mac, avant la pré-production. Il ajoute à la pile un **faux vie-publique** (Directus avec les collections `collectivites` et `obs_*`) pour travailler sans dépendre de la vraie instance, et des domaines HTTPS locaux gérés par OrbStack.
+### Démonstration, avec des données fictives
 
-Fichiers concernés : `docker-compose.orbstack.yml` (surcharge), `.env.local.example`, `local/`, `Makefile`.
-
-**Prérequis** : OrbStack lancé ; dans OrbStack → Settings → Network, « Allow access to container domains & IPs » activé (actif par défaut). Accepter l'installation du certificat OrbStack à la première ouverture d'un domaine `https://…orb.local`.
+Aucun compte ni fichier privé n'est nécessaire. Seul prérequis : Docker avec Compose v2 (Docker Desktop, OrbStack ou Docker Engine), sous macOS, Windows ou Linux.
 
 ```bash
-cd onddl-observatoire-infra
-make up        # crée .env.local, construit les images, démarre tout (3 à 5 min la première fois)
-make ps        # attendre que tous les services soient « healthy »
-make seed      # schéma + données de démo dans le faux vie-publique, puis instantanés
+make demo
+```
+
+Sans `make` (Windows), les deux commandes équivalentes :
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.demo.yml --env-file demo/demo.env up -d --build
+docker compose -f docker-compose.yml -f docker-compose.demo.yml --env-file demo/demo.env run --rm demo
+```
+
+La première exécution télécharge et construit les images, puis charge les données (une à deux minutes). Relancer la commande conserve ce qui existe.
+
+| Adresse | Contenu | Connexion |
+| --- | --- | --- |
+| http://localhost:3000 | Site public | — |
+| http://localhost:3000/gestion | Espace de gestion | `analyste@example.com` ou `validateur@example.com`, mot de passe `demo-local` |
+| http://localhost:8055 | Atelier Directus | `admin@example.com` / `admin-local` |
+| http://localhost:8056 | Faux vie-publique | `admin@example.com` / `admin-local` |
+| http://localhost:8080/instantanes/manifest.json | Fichiers générés pour le site | — |
+
+Les régions et départements portent leur vrai nom pour s'afficher sur la carte. Les communes, les maires, la population et les montants sont fictifs.
+
+**Essayer un import** : dans l'espace de gestion, page **Imports**, déposer `demo/a-importer/SYNTHESE KAFFRINE FL.xlsx` (thème Finances, région Kaffrine, n'importe quel document source). Le fichier contient des erreurs volontaires, pour voir les contrôles à l'œuvre.
+
+Autres commandes : `make demo-logs`, `make demo-down` (arrête), `make demo-reset` (supprime aussi les données). Un port déjà pris se change dans `demo/demo.env`.
+
+### Environnement de l'équipe, avec le référentiel réel (macOS, OrbStack)
+
+Cet environnement copie les territoires et les maires de l'instance de test de vie-publique. Il exige un jeton administrateur de cette instance et, pour charger les finances et la gouvernance, le dossier privé des synthèses régionales.
+
+**Prérequis** : OrbStack lancé, avec « Allow access to container domains & IPs » activé (Settings → Network) ; Node.js 20 ou plus. Accepter l'installation du certificat OrbStack à la première ouverture d'un domaine `https://…orb.local`.
+
+```bash
+make init             # crée .env.local : y renseigner CMS_API_URL et CMS_API_KEY
+make up               # construit et démarre la pile
+make vp-local         # schéma et référentiel dans le faux vie-publique, puis instantanés
+make schema           # schéma, rôles et Flows de l'atelier
+make miroir           # copie le référentiel dans l'atelier
+make correspondances  # rapprochements de noms déjà arbitrés
+make catalogue        # catalogue des indicateurs
+make charger          # synthèses régionales (dossier « ../Tonux ONDDL »)
 ```
 
 | Adresse | Contenu | Connexion |
@@ -65,13 +102,13 @@ make seed      # schéma + données de démo dans le faux vie-publique, puis ins
 | https://vp.observatoire.orb.local | Faux vie-publique | admin@example.com / admin-local |
 | `postgres.onddl-observatoire.orb.local:5432` | PostgreSQL (bases `observatoire` et `vp_local`) | observatoire / observatoire-local |
 
-Jetons locaux, déjà valides au premier démarrage (`ADMIN_TOKEN`) : `atelier-local-token` pour l'atelier, `vp-local-token` pour le faux vie-publique. Les données de démo portent la source « Démo locale – valeurs fictives ».
+Jetons locaux, valides dès le premier démarrage : `atelier-local-token` pour l'atelier, `vp-local-token` pour le faux vie-publique.
 
-Autres commandes : `make logs s=front`, `make instantanes`, `make bascule` / `make reprise` (test de panne de vie-publique), `make down`, `make reset` (supprime aussi les volumes).
+Autres commandes : `make logs s=front`, `make seed` (régénère les instantanés et vérifie le résultat), `make bascule` / `make reprise` (test de panne de vie-publique), `make verif`, `make down`, `make reset` (supprime aussi les volumes).
 
 **Pointer vers la recette vie-publique réelle** : dans `.env.local`, vider `COMPOSE_PROFILES`, renseigner `VP_API_URL`, `VP_READ_TOKEN` et `VP_WRITE_TOKEN` fournis par l'équipe vie-publique, puis `make up`.
 
-**Passer en pré-production** : même `docker-compose.yml`, sans la surcharge OrbStack, avec les variables de `.env.example` (section 2).
+**Passer en pré-production** : même `docker-compose.yml`, sans surcharge locale, avec les variables de `.env.example` (section 2).
 
 ## 1. Prérequis
 
