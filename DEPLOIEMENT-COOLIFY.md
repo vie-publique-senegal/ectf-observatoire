@@ -4,13 +4,14 @@ Procédure complète, dans l'ordre, avec les commandes à exécuter. Chaque éta
 taper la commande :
 
 - 💻 **Mac** : Terminal du Mac, dans le dossier du dépôt
-  (`cd ~/Documents/projects/"Platform Observabilité"/onddl-observatoire-infra`) ;
+  (`cd onddl-observatoire-infra`) ;
 - ☁️ **Coolify** : interface web de Coolify ;
 - 🐳 **Terminal `donnees`** : Coolify → ressource → **Terminal** → conteneur `donnees` ;
 - 🌐 **Navigateur**.
 
-Instance actuelle (domaines provisoires) : serveur `46.202.173.84`, adresses
-`https://observatoire.46.202.173.84.sslip.io`, `https://admin.…`, `https://data.…`.
+Les adresses ci-dessous sont des exemples : remplacer `<IP>` par l'IP du serveur, et les domaines
+`example.sn` par les vrais. Domaines provisoires :
+`https://observatoire.<IP>.sslip.io`, `https://admin.…`, `https://data.…`.
 Remplacer par le domaine définitif quand il existe (étape 15).
 
 ---
@@ -41,11 +42,10 @@ Remplacer par le domaine définitif quand il existe (étape 15).
 
 ## 0. Prérequis
 
-- **Mac** : `git`, Node.js 20 ou plus (`node -v`), le dossier `Tonux ONDDL` à côté du dépôt
-  (`Platform Observabilité/Tonux ONDDL`).
-- **Coolify** : accès administrateur à `https://coolify.vpsn.cloud`, la GitHub App (ou une clé
+- **Mac** : `git`, Node.js 20 ou plus (`node -v`), le dossier `Tonux ONDDL` à côté du dépôt.
+- **Coolify** : accès administrateur à `https://coolify.example.sn`, la GitHub App (ou une clé
   de déploiement) ayant accès au dépôt `vie-publique-senegal/ectf-observatoire`.
-- **vie-publique (instance de test)** : `https://cms.vpsn.cloud` et un jeton **administrateur**
+- **vie-publique (instance de test)** : `https://cms.example.sn` et un jeton **administrateur**
   (`CMS_API_KEY` dans `.env.local`). Prévenir l'équipe vie-publique avant l'étape 9.
 
 ## 1. Préparer les variables 💻
@@ -131,16 +131,16 @@ d'autres applications du serveur. Ne jamais ajouter de `ports:` au compose.
 
 ## 5. Domaines ☁️
 
-IP du serveur : 💻 `dig +short coolify.vpsn.cloud` → `46.202.173.84`.
+IP du serveur : 💻 `dig +short coolify.example.sn` → `<IP>`.
 Sans domaine définitif, utiliser sslip.io (résout automatiquement vers l'IP contenue dans le nom).
 
 Menu **Domains** → **Add Domain**, trois fois :
 
 | Service | Domaine | Port |
 | --- | --- | --- |
-| `front` | `https://observatoire.46.202.173.84.sslip.io` | 3000 |
-| `directus` | `https://admin.46.202.173.84.sslip.io` | 8055 |
-| `fichiers` | `https://data.46.202.173.84.sslip.io` | 80 |
+| `front` | `https://observatoire.<IP>.sslip.io` | 3000 |
+| `directus` | `https://admin.<IP>.sslip.io` | 8055 |
+| `fichiers` | `https://data.<IP>.sslip.io` | 80 |
 
 Rien pour `postgres`, `redis`, `donnees`, `backup`. S'il n'y a pas de champ « port », l'ajouter
 à la fin du domaine (`…sslip.io:3000`).
@@ -158,8 +158,8 @@ Vérifier en particulier :
 | --- | --- |
 | `FRONT_PUBLIC_URL` / `DIRECTUS_PUBLIC_URL` / `DATA_PUBLIC_URL` | exactement les domaines de l'étape 5, **sans le port** |
 | `DIRECTUS_ADMIN_TOKEN` | présent **avant le premier déploiement** (il n'est appliqué qu'au tout premier démarrage de Directus) |
-| `VP_API_URL` | `https://cms.vpsn.cloud` |
-| `VP_PUBLIC_URL` | `https://cms.vpsn.cloud` (adresse publique des fichiers vie-publique : liens des documents publiés ; vide, les liens deviennent `/assets/…` sur le portail) |
+| `VP_API_URL` | `https://cms.example.sn` |
+| `VP_PUBLIC_URL` | `https://cms.example.sn` (adresse publique des fichiers vie-publique : liens des documents publiés ; vide, les liens deviennent `/assets/…` sur le portail) |
 | `VP_READ_TOKEN`, `VP_WRITE_TOKEN` | provisoires (`en-attente-vie-publique`) jusqu'à l'étape 9 |
 | `DIRECTUS_SERVICE_TOKEN`, `FRONT_ATELIER_TOKEN` | provisoires jusqu'à l'étape 8 |
 | `EMAIL_VERIFY_SETUP` | `false` tant que le SMTP n'est pas configuré |
@@ -173,15 +173,15 @@ doivent passer *Running (healthy)*.
 
 | Adresse | Attendu |
 | --- | --- |
-| `https://observatoire.46.202.173.84.sslip.io/api/health` | `{"statut":"ok"}` |
-| `https://admin.46.202.173.84.sslip.io/server/health` | `{"status":"ok"}` |
-| `https://data.46.202.173.84.sslip.io/health` | `ok` |
+| `https://observatoire.<IP>.sslip.io/api/health` | `{"statut":"ok"}` |
+| `https://admin.<IP>.sslip.io/server/health` | `{"status":"ok"}` |
+| `https://data.<IP>.sslip.io/health` | `ok` |
 
 Si `/server/health` répond `{"status":"error"}`, voir le détail avec le jeton admin :
-`https://admin.46.202.173.84.sslip.io/server/health?access_token=<DIRECTUS_ADMIN_TOKEN>`
+`https://admin.<IP>.sslip.io/server/health?access_token=<DIRECTUS_ADMIN_TOKEN>`
 (cas habituel : `email` → `EMAIL_VERIFY_SETUP=false`, puis redéployer).
 
-🌐 Se connecter à l'atelier `https://admin.46.202.173.84.sslip.io` avec `DIRECTUS_ADMIN_EMAIL`
+🌐 Se connecter à l'atelier `https://admin.<IP>.sslip.io` avec `DIRECTUS_ADMIN_EMAIL`
 / `DIRECTUS_ADMIN_PASSWORD`. **Activer la double authentification** (profil → 2FA).
 L'atelier est vide à ce stade : c'est normal.
 
@@ -223,7 +223,7 @@ node --env-file=.env.prod atelier/02-roles-atelier.mjs
 ## 9. Collections et comptes dans vie-publique 💻 ☁️
 
 Les collections `obs_*` (où l'Observatoire dépose ses données) et les deux comptes techniques
-doivent exister sur `cms.vpsn.cloud`. **Prévenir l'équipe vie-publique** et lui montrer le
+doivent exister sur `cms.example.sn`. **Prévenir l'équipe vie-publique** et lui montrer le
 résultat des simulations. Les scripts visent `CMS_API_URL` / `CMS_API_KEY` de `.env.local`.
 
 💻 Collections `obs_indicators`, `obs_indicator_values`, `obs_finances`, `obs_governance`
@@ -243,12 +243,12 @@ node --env-file=.env.local vie-publique/02-compte-service.mjs --cible=test --upd
 ```
 
 ☁️ **Environment Variables** : `VP_READ_TOKEN`, `VP_WRITE_TOKEN` = jetons affichés,
-`VP_API_URL=https://cms.vpsn.cloud` → **Redeploy**.
+`VP_API_URL=https://cms.example.sn` → **Redeploy**.
 
 💻 Dans `.env.prod`, renseigner aussi :
 
 ```
-CMS_API_URL=https://cms.vpsn.cloud
+CMS_API_URL=https://cms.example.sn
 CMS_API_KEY=<même valeur que dans .env.local>
 ```
 
@@ -270,9 +270,9 @@ python -c "from app.main import generer_instantanes; generer_instantanes(None)"
 Attendu : `instantanés régénérés : 604 collectivités en …s`.
 
 🌐 Vérifier :
-- `https://data.46.202.173.84.sslip.io/instantanes/manifest.json` → `genere_le` récent ;
-- `https://observatoire.46.202.173.84.sslip.io/api/etat` → `origine: instantane` ;
-- `https://observatoire.46.202.173.84.sslip.io` → carte et fiches territoires.
+- `https://data.<IP>.sslip.io/instantanes/manifest.json` → `genere_le` récent ;
+- `https://observatoire.<IP>.sslip.io/api/etat` → `origine: instantane` ;
+- `https://observatoire.<IP>.sslip.io` → carte et fiches territoires.
 
 ## 11. Chargement des données 💻
 
@@ -306,7 +306,7 @@ Atelier → **Utilisateurs** → créer chaque personne avec **exactement** un d
 | **Atelier – Administrateur** | tous droits sur les collections de l'atelier, suppression comprise |
 
 L'utilisateur se déconnecte / reconnecte après un changement de rôle. Il se connecte à
-l'espace de gestion : `https://observatoire.46.202.173.84.sslip.io/gestion`.
+l'espace de gestion : `https://observatoire.<IP>.sslip.io/gestion`.
 
 ## 13. Validation et publication 🌐
 
@@ -354,7 +354,7 @@ vie-publique dans [`docs/webhooks-vie-publique.md`](docs/webhooks-vie-publique.m
 
 ## 15. Passage au domaine définitif ☁️ 💻
 
-1. DNS : trois enregistrements **A** vers `46.202.173.84` : `observatoire.<domaine>`,
+1. DNS : trois enregistrements **A** vers `<IP>` : `observatoire.<domaine>`,
    `admin.observatoire.<domaine>`, `data.observatoire.<domaine>`.
 2. ☁️ **Domains** : remplacer les trois domaines sslip.io (mêmes ports).
 3. ☁️ **Environment Variables** : `FRONT_PUBLIC_URL`, `DIRECTUS_PUBLIC_URL`,

@@ -1,4 +1,16 @@
-# Instance Observatoire (ECTF) – déploiement
+# Observatoire ONDDL
+
+Plateforme de l'Observatoire national de la décentralisation et du développement local (Sénégal) :
+un site public pour consulter les données des collectivités territoriales (fiches, carte, finances,
+gouvernance, comparateur) et un espace de gestion pour importer, contrôler, valider et publier ces données.
+
+- Essayer en local : [section 0](#0-démarrage-local-avec-orbstack)
+- Déployer : [DEPLOIEMENT-COOLIFY.md](DEPLOIEMENT-COOLIFY.md)
+- Contribuer : [CONTRIBUTING.md](CONTRIBUTING.md)
+- Signaler une faille : [SECURITY.md](SECURITY.md)
+- Licence : [AGPL-3.0](#licence)
+
+## Architecture et déploiement
 
 Pile Docker Compose de l'instance Observatoire, conforme au plan de mise en place :
 l'atelier valide les données, vie-publique les conserve et les sert, l'Observatoire
@@ -27,7 +39,7 @@ onddl-observatoire-infra/
 ├── directus/extensions/          extensions Directus éventuelles
 ├── directus/snapshots/           schéma de l'atelier versionné (schema snapshot / apply)
 ├── services/donnees/             service Python (FastAPI)
-└── front/                        squelette Nuxt (application complète en phase 3)
+└── front/                        site public et espace de gestion (Nuxt)
 ```
 
 ## 0. Démarrage local avec OrbStack
@@ -47,7 +59,7 @@ make seed      # schéma + données de démo dans le faux vie-publique, puis ins
 
 | Adresse | Contenu | Connexion |
 | --- | --- | --- |
-| https://observatoire.orb.local | Site (squelette) ; `/api/etat` montre la source des données | — |
+| https://observatoire.orb.local | Site public ; `/api/etat` montre la source des données | — |
 | https://admin.observatoire.orb.local | Atelier Directus | admin@example.com / admin-local |
 | https://data.observatoire.orb.local/instantanes/manifest.json | Instantanés générés | — |
 | https://vp.observatoire.orb.local | Faux vie-publique | admin@example.com / admin-local |
@@ -143,4 +155,18 @@ Placer le CDN devant `data.<domaine>` uniquement (origine : service `fichiers`).
 | Traitement d'import dans `services/donnees` (reprise de `extract.py` / `transform.py` du POC) | 1 |
 | Noms réels des collections vie-publique (`VP_COLLECTION_*`) | 0 (audit) |
 | Fichiers `geo/` produits par onddl-geo | 2b |
-| Application Nuxt complète dans `front/` | 3 |
+
+## Licence
+
+Copyright (C) 2026 AfricTivistes
+
+Le code de ce dépôt est distribué sous licence GNU Affero General Public License, version 3 uniquement
+(`AGPL-3.0-only`). Texte complet : [LICENSE](LICENSE). Toute version modifiée mise à disposition sur un
+réseau doit proposer son code source à ses utilisateurs.
+
+Cette licence ne couvre pas :
+
+- **les données et documents** publiés par l'Observatoire, dont les conditions dépendent de leurs producteurs ;
+- **les composants tiers**, qui gardent leur propre licence : voir [LICENCES-TIERS.md](LICENCES-TIERS.md).
+  En particulier, Directus n'est pas un logiciel open source au sens de l'OSI : vérifier ses conditions
+  d'usage avant tout déploiement.

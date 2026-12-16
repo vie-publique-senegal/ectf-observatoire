@@ -901,7 +901,7 @@ function vPublications(){
   const nZones=Object.keys(parZone).length, nRes=D.docs.length+D.datasets.length;
   const taille=d=>esc((d.f||'').split(' · ').pop());
   const meta=(d,sansAn)=>[d.p&&d.p!=='Non précisé'?esc(d.p):'',sansAn?'':(d.y||''),d.z?esc(d.z):'',taille(d),d.pg?d.pg+' pages':''].filter(Boolean).join(' · ');
-  const actions=d=>`<div class="pubx-act">${d.url?`<a class="btn sm pri" href="${esc(d.url)}" target="_blank" rel="noopener">${ic('dl')} Lire le PDF</a>`:'<span class="cap">Fichier non disponible</span>'}<button class="pubx-cite" type="button" data-cite="${esc(d.slug||d.t)}">${ic('copy')} Citer</button></div>`;
+  const actions=d=>`<div class="pubx-act">${d.url?`<a class="btn sm pri" href="${esc(d.url)}" target="_blank" rel="noopener">${ic('dl')} Lire le PDF</a>`:'<span class="cap">Fichier non disponible</span>'}</div>`;
   const titre=d=>esc(d.t.replace(/^Rapport th[ée]matique\s*\d+\s*[–-]\s*/i,''));
   const nature=t=>/gouvernance/i.test(t)?'Gouvernance locale':/financ/i.test(t)?'Finances locales':'Synthèse';
   const ancres=[them.length&&['pubx-them','Rapports thématiques',them.length],autres.length&&['pubx-onddl','Rapports de l’Observatoire',autres.length],syn.length&&['pubx-ard','Synthèses régionales',syn.length]].filter(Boolean);
