@@ -7,7 +7,7 @@
  * Lancé par « make demo » dans le conteneur « demo » (docker-compose.demo.yml). Relançable : ce qui
  * existe déjà est conservé. Refuse toute adresse qui n'est pas locale.
  */
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -46,11 +46,33 @@ let numero = 0
 const ETAPES = 8
 const etape = (texte) => console.log(`[${++numero}/${ETAPES}] ${texte}`)
 
-/** Lance un script du dépôt ; sa sortie n'est montrée qu'en cas d'échec. */
+/**
+ * Lance un script du dépôt ; sa sortie n'est montrée qu'en cas d'échec. Attente non bloquante : sinon Node
+ * ne voit pas Directus fermer ses connexions inactives, et la requête suivante échoue (« fetch failed »).
+ */
 function script(chemin, ...args) {
-  const r = spawnSync(process.execPath, [path.join(RACINE, chemin), ...args], { cwd: RACINE, env: process.env, encoding: 'utf8', maxBuffer: 64e6 })
-  if (r.status !== 0) throw new Error(`${chemin} a échoué :\n${r.stdout}\n${r.stderr}`)
-  return r.stdout
+  return new Promise((resolve, reject) => {
+    const p = spawn(process.execPath, [path.join(RACINE, chemin), ...args], { cwd: RACINE, env: process.env })
+    let sortie = ''
+    p.stdout.setEncoding('utf8').on('data', (d) => { sortie += d })
+    p.stderr.setEncoding('utf8').on('data', (d) => { sortie += d })
+    p.on('error', reject)
+    p.on('close', (code) => (code === 0 ? resolve(sortie) : reject(new Error(`${chemin} a échoué :\n${sortie}`))))
+  })
+}
+
+/** Une lecture coupée par le réseau est retentée ; une écriture ne l'est pas (risque de doublon). */
+const fetchNatif = globalThis.fetch
+globalThis.fetch = async (url, options = {}) => {
+  for (let essai = 1; ; essai++) {
+    try {
+      return await fetchNatif(url, options)
+    } catch (e) {
+      const lecture = (options.method ?? 'GET') === 'GET'
+      if (!lecture || essai === 4) throw new Error(`${options.method ?? 'GET'} ${url} : ${e.cause?.code ?? e.cause?.message ?? e.message}`)
+      await attendre(1000 * essai)
+    }
+  }
 }
 
 async function jusqua(quoi, essai, maxMs = 180_000) {
@@ -143,14 +165,14 @@ async function main() {
   await jusqua('Service de données', () => json(`${DONNEES_URL}/health`))
 
   etape('Faux vie-publique : schéma')
-  script('vie-publique/10-repliquer-schema-local.mjs', '--update')
-  script('vie-publique/01-obs-collections.mjs', '--update')
+  await script('vie-publique/10-repliquer-schema-local.mjs', '--update')
+  await script('vie-publique/01-obs-collections.mjs', '--update')
 
   etape('Territoires, population et maires fictifs')
   const t = await territoires(vp)
 
   etape('Atelier : schéma, rôles, automatisations, comptes')
-  for (const s of ['01-schema-atelier', '02-roles-atelier', '03-flows-atelier', '05-catalogue-indicateurs']) script(`atelier/${s}.mjs`, '--update')
+  for (const s of ['01-schema-atelier', '02-roles-atelier', '03-flows-atelier', '05-catalogue-indicateurs']) await script(`atelier/${s}.mjs`, '--update')
   await comptes(atelier)
   const brouillons = await atelier.lireTout('atelier_indicateurs', ['id'], '&filter[etat][_eq]=brouillon')
   if (brouillons.length) {
@@ -163,7 +185,7 @@ async function main() {
     (await atelier.lireTout('miroir_entites', ['id', 'level', 'parent'])).filter((e) => e.level === 'region' || e.parent).length >= t.entites)
 
   etape('Import, validation et publication des classeurs fictifs (une à deux minutes)')
-  const sortie = script('atelier/06-charger-regions.mjs', '--update', '--demo-valider', `--dossier=${path.join(ICI, 'synthese')}`, '--mention=données fictives')
+  const sortie = await script('atelier/06-charger-regions.mjs', '--update', '--demo-valider', `--dossier=${path.join(ICI, 'synthese')}`, '--mention=données fictives')
   if (/ERREUR|sans résultat|délai dépassé|envoi (echec|partiel)/.test(sortie)) throw new Error(`Chargement incomplet :\n${sortie}`)
 
   etape('Génération des fichiers du site')
