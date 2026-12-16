@@ -9,3 +9,14 @@ __pycache__/
 .env.prod
 .DS_Store
 front/.data
+
+# Secrets et exports : ne jamais versionner
+.env.*
+!.env.example
+!.env.local.example
+*.pem
+*.key
+*.sql
+*.sql.gz
+*.dump
+backups/
