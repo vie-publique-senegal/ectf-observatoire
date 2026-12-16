@@ -1,0 +1,103 @@
+# =============================================================================
+# Démonstration locale, à combiner avec docker-compose.yml. Fonctionne avec Docker sous macOS, Windows
+# et Linux, sans compte vie-publique ni fichier privé. Avec make : « make demo ». Sans make :
+#
+#   docker compose -f docker-compose.yml -f docker-compose.demo.yml --env-file demo/demo.env up -d --build
+#   docker compose -f docker-compose.yml -f docker-compose.demo.yml --env-file demo/demo.env run --rm demo
+#
+# Projet Docker séparé (onddl-demo) : les volumes de l'environnement OrbStack ne sont pas touchés.
+# =============================================================================
+
+name: onddl-demo
+
+services:
+
+  postgres:
+    volumes:
+      # Crée la base vp_local au premier démarrage (volume vide uniquement)
+      - ./local/init-db.sh:/docker-entrypoint-initdb.d/10-vp-local.sh:ro
+
+  directus:
+    ports: ["127.0.0.1:${PORT_ATELIER:-8055}:8055"]
+    environment:
+      ADMIN_TOKEN: ${DIRECTUS_LOCAL_ADMIN_TOKEN:?DIRECTUS_LOCAL_ADMIN_TOKEN manquant}
+      CACHE_ENABLED: "false"
+      RATE_LIMITER_ENABLED: "false"
+      EMAIL_VERIFY_SETUP: "false"
+
+  front:
+    ports: ["127.0.0.1:${PORT_SITE:-3000}:3000"]
+    environment:
+      NUXT_PUBLIC_ATELIER_ADMIN_URL: ${DIRECTUS_PUBLIC_URL}
+
+  fichiers:
+    ports: ["127.0.0.1:${PORT_FICHIERS:-8080}:80"]
+
+  backup:
+    profiles: ["prod"]
+
+  # Faux vie-publique : reçoit le référentiel fictif et les données publiées par l'atelier
+  vp:
+    image: directus/directus:${DIRECTUS_VERSION:-11.5.1}
+    restart: unless-stopped
+    ports: ["127.0.0.1:${PORT_VP:-8056}:8055"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PUBLIC_URL: http://localhost:${PORT_VP:-8056}
+      KEY: vp-demo-key
+      SECRET: vp-demo-secret
+      ADMIN_EMAIL: ${DIRECTUS_ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${DIRECTUS_ADMIN_PASSWORD}
+      ADMIN_TOKEN: ${VP_LOCAL_TOKEN:?VP_LOCAL_TOKEN manquant}
+      DB_CLIENT: pg
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_DATABASE: vp_local
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      CACHE_ENABLED: "false"
+      EMAIL_VERIFY_SETUP: "false"
+      TELEMETRY: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8055/server/ping || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    networks: [interne, public]
+
+  # Chargement des données fictives : s'exécute une fois, puis s'arrête (aucun Node.js à installer)
+  demo:
+    image: node:20-alpine
+    profiles: ["charger"]
+    working_dir: /depot
+    command: ["node", "demo/charger.mjs"]
+    volumes:
+      - .:/depot:ro
+    depends_on:
+      directus:
+        condition: service_healthy
+      vp:
+        condition: service_healthy
+      donnees:
+        condition: service_healthy
+      fichiers:
+        condition: service_healthy
+      front:
+        condition: service_healthy
+    environment:
+      LOCAL_API_URL: http://vp:8055
+      LOCAL_API_KEY: ${VP_LOCAL_TOKEN}
+      ATELIER_API_URL: http://directus:8055
+      ATELIER_API_KEY: ${DIRECTUS_LOCAL_ADMIN_TOKEN}
+      DONNEES_URL: http://donnees:8000
+      DONNEES_TOKEN: ${DONNEES_TOKEN}
+      FICHIERS_URL: http://fichiers
+      FRONT_URL: http://front:3000
+      DEMO_URL_SITE: ${FRONT_PUBLIC_URL}
+      DEMO_URL_ATELIER: ${DIRECTUS_PUBLIC_URL}
+      DIRECTUS_ADMIN_EMAIL: ${DIRECTUS_ADMIN_EMAIL}
+      DIRECTUS_ADMIN_PASSWORD: ${DIRECTUS_ADMIN_PASSWORD}
+    networks: [interne, public]

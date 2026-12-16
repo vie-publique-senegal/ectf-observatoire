@@ -1,0 +1,7 @@
+# Scripts exécutés dans des conteneurs Linux : jamais de fins de ligne Windows
+*.sh       text eol=lf
+*.command  text eol=lf
+*.mjs      text eol=lf
+*.env      text eol=lf
+Caddyfile  text eol=lf
+*.xlsx     binary

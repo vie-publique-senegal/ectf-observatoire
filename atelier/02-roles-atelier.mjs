@@ -54,7 +54,7 @@ const ACCES = [
     permissions: [
       FLOWS,
       ...lire(TOUT), p('directus_files', 'read'), p('directus_files', 'create'),
-      p('atelier_imports', 'create', { fields: ['fichier', 'theme', 'region', 'source_document', 'source_edition'] }),
+      p('atelier_imports', 'create', { fields: ['fichier', 'theme', 'region', 'document', 'source_document', 'source_edition'] }),
       ...LIGNES.flatMap((c) => [
         p(c, 'create', { validation: { etat: { _eq: 'brouillon' } } }),
         p(c, 'update', { permissions: EN_COURS, validation: EN_COURS }),
@@ -76,7 +76,7 @@ const ACCES = [
     permissions: [
       FLOWS,
       ...lire(TOUT), p('directus_files', 'read'), p('directus_files', 'create'),
-      p('atelier_imports', 'create', { fields: ['fichier', 'theme', 'region', 'source_document', 'source_edition'] }),
+      p('atelier_imports', 'create', { fields: ['fichier', 'theme', 'region', 'document', 'source_document', 'source_edition'] }),
       ...LIGNES.flatMap((c) => [p(c, 'create'), p(c, 'update', { validation: MOTIF_SI_REJET })]),
       p('atelier_imports', 'update', { fields: ['motif_retour'] }),
       p('atelier_anomalies', 'update', { fields: ['statut', 'note'] }),
