@@ -3,11 +3,27 @@
 ENVFILE ?= .env.local
 COMPOSE = docker compose -f docker-compose.yml -f docker-compose.orbstack.yml --env-file .env.local
 NODE    = node --env-file=$(ENVFILE)
+DEMO    = docker compose -f docker-compose.yml -f docker-compose.demo.yml --env-file demo/demo.env
 VP_TABLES = documents geo_events geo_entities geo_entity_versions geo_event_entities geo_entity_names geo_demographic_observations public_position_categories public_persons public_person_appointments
 
-.PHONY: front charger documents init up down logs ps seed instantanes bascule reprise reset diag verif \
+.PHONY: demo demo-down demo-reset demo-logs front charger documents init up down logs ps seed instantanes bascule reprise reset diag verif \
         vp-schema vp-referentiel vp-sequences vp-obs vp-local vp-comptes vp-document-demo schema miroir correspondances catalogue envoi
 
+# --- démonstration : données fictives, sans accès privé (Docker sous macOS, Windows ou Linux) ---
+demo:            ## Construit, démarre et remplit la démonstration : http://localhost:3000
+	$(DEMO) up -d --build
+	$(DEMO) run --rm demo
+
+demo-down:       ## Arrête la démonstration (les données sont conservées)
+	$(DEMO) down
+
+demo-reset:      ## Supprime la démonstration et ses données
+	$(DEMO) down -v
+
+demo-logs:       ## Journaux de la démonstration (make demo-logs s=donnees pour un service)
+	$(DEMO) logs --tail 100 $(s)
+
+# --- environnement de l'équipe (OrbStack, accès vie-publique) ------------------
 init:            ## Crée .env.local à partir du modèle
 	@test -f .env.local || cp .env.local.example .env.local
 	@echo ".env.local prêt"
@@ -80,7 +96,7 @@ envoi:           ## Envoie à vie-publique les lignes validées d'un import, san
 	@test -n "$(i)" || (echo "Préciser l'import : make envoi i=<id>" && exit 1)
 	$(COMPOSE) exec donnees python -c "import json; from app.main import envoyer_import; print(json.dumps(envoyer_import($(i)), ensure_ascii=False, indent=1))"
 
-seed:            ## Vérifie les jetons puis génère les instantanés
+seed:            ## Vérifie les jetons et le référentiel, puis génère les instantanés
 	$(COMPOSE) exec donnees python /scripts/seed_vp_local.py
 
 instantanes:     ## Régénère tous les instantanés
